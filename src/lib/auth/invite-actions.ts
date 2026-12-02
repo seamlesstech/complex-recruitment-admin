@@ -3,30 +3,32 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadOnboardingAssessment } from "./onboarding";
+import { runCompleteInvitation, type CompleteInvitationResult } from "./complete-invitation";
 import { validatePassword } from "./password-policy";
 
-export type CompleteInvitationResult = { ok: true } | { ok: false; error: string };
+export type { CompleteInvitationResult };
 
 /**
  * Completes onboarding for an invited team member: sets their first
- * password (via their own session — no privileged access needed for that
- * part) and, only then, transitions their OWN profile from Invited to
- * Active.
+ * password (via their own session) and, only then, transitions their OWN
+ * profile from Invited to Active.
+ *
+ * An Invited profile is never sufficient on its own. Before anything is
+ * written, runCompleteInvitation() requires (see onboarding-eligibility.ts):
+ * the server-verified session user, a matching profile and Auth user, an
+ * Invited (not Active/Disabled) status, genuine administrative invitation
+ * provenance (auth.users.invited_at, set only via the service-role invite
+ * endpoints and not editable by the account holder), and a verified email.
+ * user_metadata is never consulted.
  *
  * The Invited -> Active write goes through the privileged admin client
- * (service role bypasses RLS's protect_profile_privileged_fields trigger,
- * the same trusted-administrative-context pattern documented in
- * src/lib/supabase/admin.ts and rls_foundation.sql) because the ordinary
- * authenticated-session path cannot perform this update at all: the trigger
- * blocks any status change made by a non-Super-Admin caller, which is
- * exactly what stops a client from self-promoting — including straight to
- * Active. This function is the one narrow, deliberate exception, and it
- * only ever does the least possible thing:
- *   - the target row is hardcoded to the CALLER's own id (never client input)
- *   - it only fires `.eq("status", "invited")`, so it's a no-op on any row
- *     that isn't genuinely still Invited (already-Active, Disabled, or
- *     someone else's profile all fail closed)
- *   - it can never set role, and status can only ever become 'active' here
+ * (service role bypasses the protect_profile_privileged_fields trigger that
+ * stops a client self-promoting). It is the one narrow, deliberate exception:
+ *   - the target row is the verified session's own id (never client input);
+ *   - it only fires `.eq("status", "invited")`, so it is a no-op on any row
+ *     that is not genuinely still Invited;
+ *   - it can never set role, and status can only ever become 'active' here.
  * No RLS policy or trigger is modified to make this possible.
  */
 export async function completeInvitationAction(
@@ -35,45 +37,39 @@ export async function completeInvitationAction(
 ): Promise<CompleteInvitationResult> {
   const supabase = await createClient();
 
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const userId = claimsData?.claims?.sub;
-  if (!userId) {
-    return { ok: false, error: "Your invitation link has expired. Please ask for a new one." };
-  }
+  const result = await runCompleteInvitation(
+    {
+      async getSessionUserId() {
+        // getUser() asks Supabase Auth to validate the session (it detects
+        // revoked sessions); this is the identity everything else is checked against.
+        const { data, error } = await supabase.auth.getUser();
+        return error ? null : (data.user?.id ?? null);
+      },
+      assess: loadOnboardingAssessment,
+      validatePassword,
+      async updatePassword(password) {
+        const { error } = await supabase.auth.updateUser({ password });
+        return !error;
+      },
+      async activate(userId) {
+        const admin = createAdminClient();
+        const { data, error } = await admin
+          .from("profiles")
+          .update({ status: "active", joined_at: new Date().toISOString() })
+          .eq("id", userId)
+          .eq("status", "invited")
+          .select("id")
+          .maybeSingle();
+        return { activated: Boolean(data), failed: Boolean(error) };
+      },
+      log({ stage, detail }) {
+        console.error(`completeInvitationAction: ${stage}${detail ? ` (${detail})` : ""}`);
+      },
+    },
+    newPassword,
+    confirmPassword,
+  );
 
-  if (newPassword !== confirmPassword) {
-    return { ok: false, error: "New password and confirmation do not match." };
-  }
-
-  const policyError = validatePassword(newPassword);
-  if (policyError) {
-    return { ok: false, error: policyError };
-  }
-
-  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
-  if (updateError) {
-    return { ok: false, error: "Could not set your password. Please try again." };
-  }
-
-  const admin = createAdminClient();
-  const { data: activated, error: activateError } = await admin
-    .from("profiles")
-    .update({ status: "active", joined_at: new Date().toISOString() })
-    .eq("id", userId)
-    .eq("status", "invited")
-    .select("id")
-    .maybeSingle();
-
-  if (activateError) {
-    console.error("completeInvitationAction: activation failed:", activateError);
-    return {
-      ok: false,
-      error: "Your password was set, but your account could not be activated. Please contact support.",
-    };
-  }
-  if (!activated) {
-    return { ok: false, error: "This invitation has already been used or is no longer pending." };
-  }
-
+  if (!result.ok) return result;
   redirect("/");
 }

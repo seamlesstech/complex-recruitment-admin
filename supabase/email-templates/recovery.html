@@ -1,0 +1,10 @@
+<!-- Supabase Auth > Emails > "Reset password"   Subject: Set your password
+     Used ONLY to let a team member who was invited, opened their link, but never
+     finished setting a password complete onboarding (see resendInvitationAction).
+     The app has no public "forgot password" feature, and /auth/confirm refuses to
+     activate anyone who was not genuinely invited by an administrator.
+     Same fragment-based, click-to-consume link as the invite template. -->
+<h2>Set your password</h2>
+<p>Follow the link below to set your password and finish setting up your COMPLEX Admin account.</p>
+<p><a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=recovery">Set your password</a></p>
+<p>This link can only be used once and expires after one hour. If you didn't expect this email, you can safely ignore it.</p>

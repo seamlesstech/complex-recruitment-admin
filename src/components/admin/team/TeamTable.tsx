@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/admin/Avatar";
 import {
@@ -67,6 +67,85 @@ function WorkloadCell({ workload }: { workload: TeamWorkload | undefined }) {
   );
 }
 
+/**
+ * "Resend invitation" for one Invited member. Owns its own pending and
+ * cooldown state so it survives router.refresh() and stays independent of
+ * other rows.
+ *
+ *  - pending: disabled and "Resending…" while the request runs, with a ref
+ *    guard so two very fast clicks cannot both start a request;
+ *  - cooldown: after a send (or when the server refuses because an email went
+ *    out recently) the button stays disabled and counts down; the server's
+ *    own provider-timestamp cooldown is the authority, this just mirrors it;
+ *  - success copy says only that the request was accepted, never that the
+ *    message reached the inbox.
+ */
+function ResendInvitationButton({ memberId }: { memberId: string }) {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const [pending, setPending] = useState(false);
+  const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (cooldownEndsAt === null) return;
+    const timer = setInterval(() => {
+      const left = Math.ceil((cooldownEndsAt - Date.now()) / 1000);
+      if (left <= 0) {
+        setSecondsLeft(0);
+        setCooldownEndsAt(null);
+      } else {
+        setSecondsLeft(left);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownEndsAt]);
+
+  function startCooldown(seconds: number) {
+    setSecondsLeft(seconds);
+    setCooldownEndsAt(Date.now() + seconds * 1000);
+  }
+
+  async function handleResend() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+
+    let result: Awaited<ReturnType<typeof resendInvitationAction>>;
+    try {
+      result = await resendInvitationAction(memberId);
+    } catch {
+      result = { ok: false, error: "Could not resend the invitation. Please try again." };
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+
+    if (!result.ok) {
+      if (result.retryAfterSeconds) startCooldown(result.retryAfterSeconds);
+      showToast("error", result.error);
+      return;
+    }
+
+    startCooldown(result.cooldownSeconds);
+    showToast("success", "Invitation resent successfully.");
+    router.refresh();
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleResend}
+      disabled={pending || secondsLeft > 0}
+      aria-busy={pending}
+      className="rounded text-xs font-medium text-complex-red outline-none transition-colors duration-150 hover:text-complex-red/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {pending ? "Resending…" : secondsLeft > 0 ? `Resend available in ${secondsLeft}s` : "Resend invitation"}
+    </button>
+  );
+}
+
 export function TeamTable({
   members,
   currentUserId,
@@ -86,23 +165,6 @@ export function TeamTable({
   /** Super Admin only — gates the "Resend invitation" row action. */
   canManageTeam: boolean;
 }) {
-  const router = useRouter();
-  const { showToast } = useToast();
-  const [resendingId, setResendingId] = useState<string | null>(null);
-
-  async function handleResend(member: TeamMember) {
-    setResendingId(member.id);
-    const result = await resendInvitationAction(member.id);
-    setResendingId(null);
-
-    if (!result.ok) {
-      showToast("error", result.error);
-      return;
-    }
-    showToast("success", "Invitation resent.");
-    router.refresh();
-  }
-
   return (
     <div className="rounded-lg border border-surface-secondary bg-card p-4">
       <Table minWidthClassName="min-w-[840px]">
@@ -153,16 +215,7 @@ export function TeamTable({
               </TableCell>
               {canManageTeam ? (
                 <TableCell className="whitespace-nowrap">
-                  {member.status === "Invited" ? (
-                    <button
-                      type="button"
-                      onClick={() => handleResend(member)}
-                      disabled={resendingId === member.id}
-                      className="rounded text-xs font-medium text-complex-red outline-none transition-colors duration-150 hover:text-complex-red/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {resendingId === member.id ? "Resending…" : "Resend invitation"}
-                    </button>
-                  ) : null}
+                  {member.status === "Invited" ? <ResendInvitationButton memberId={member.id} /> : null}
                 </TableCell>
               ) : null}
             </TableRow>

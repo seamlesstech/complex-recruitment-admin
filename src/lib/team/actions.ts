@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createStatelessAuthClient } from "@/lib/supabase/stateless";
 import { ALL_PROFILE_ROLES, type ProfileRole } from "@/lib/auth/roles";
+import { runResend, type ResendResult } from "./resend";
 
 export type TeamActionResult = { ok: true } | { ok: false; error: string };
 
@@ -80,11 +82,14 @@ export async function inviteTeamMemberAction(input: {
 
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { display_name: fullName },
-    redirectTo: `${baseUrl}/auth/callback`,
+    redirectTo: `${baseUrl}/auth/confirm`,
   });
 
   if (inviteError || !invited.user) {
-    console.error("inviteTeamMemberAction: inviteUserByEmail failed:", inviteError);
+    console.error(
+      "inviteTeamMemberAction: invite failed",
+      JSON.stringify({ status: inviteError?.status, code: inviteError?.code }),
+    );
     return { ok: false, error: "Could not send the invitation. Please try again." };
   }
 
@@ -101,7 +106,7 @@ export async function inviteTeamMemberAction(input: {
     .eq("status", "invited");
 
   if (roleError) {
-    console.error("inviteTeamMemberAction: role assignment failed:", roleError);
+    console.error("inviteTeamMemberAction: role assignment failed", JSON.stringify({ code: roleError.code }));
     return {
       ok: false,
       error: "The invitation was sent, but the role could not be set. Please contact support.",
@@ -113,41 +118,71 @@ export async function inviteTeamMemberAction(input: {
 }
 
 /**
- * Resends an invitation email for a still-Invited team member. Super
- * Admin-only, same authorization shape as inviteTeamMemberAction.
+ * Resends the onboarding email for a still-Invited team member. Super
+ * Admin-only, enforced server-side. The branching lives in runResend() /
+ * planResend():
+ *
+ *  - Auth user still unconfirmed  -> supabase.auth.admin.inviteUserByEmail
+ *    (the supported resend; Supabase replaces the earlier token);
+ *  - Auth user confirmed but the profile still Invited (they opened a link and
+ *    never finished) -> a password-setup email through Supabase's own
+ *    delivery, because inviteUserByEmail refuses a confirmed account (422
+ *    email_exists);
+ *  - Active, Disabled, missing or inconsistent accounts, and anything inside
+ *    the 60 second per-user cooldown -> refused with a clear message.
+ *
+ * It never changes the profile, so resending can never activate anyone, and
+ * it keeps the original Auth user id, profile id and role.
  */
-export async function resendInvitationAction(profileId: string): Promise<TeamActionResult> {
+export async function resendInvitationAction(profileId: string): Promise<ResendResult> {
   const caller = await requireActiveProfile();
   if (caller.role !== "super_admin") {
     return { ok: false, error: "Only Super Admin can resend invitations." };
   }
 
-  const supabase = await createClient();
-  const { data: target, error } = await supabase
-    .from("profiles")
-    .select("email, status")
-    .eq("id", profileId)
-    .maybeSingle();
-
-  if (error || !target) {
-    return { ok: false, error: "Team member not found." };
-  }
-  if (target.status !== "invited") {
-    return { ok: false, error: "This person's invitation is no longer pending." };
-  }
-
   const baseUrl = await getBaseUrl();
+  const redirectTo = `${baseUrl}/auth/confirm`;
   const admin = createAdminClient();
 
-  const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(target.email, {
-    redirectTo: `${baseUrl}/auth/callback`,
-  });
+  const result = await runResend(
+    {
+      async loadProfile(id) {
+        const { data } = await admin.from("profiles").select("id, email, status").eq("id", id).maybeSingle();
+        return data ? { id: data.id, email: data.email, status: data.status } : null;
+      },
+      async loadAuthUser(id) {
+        const { data } = await admin.auth.admin.getUserById(id);
+        const user = data?.user;
+        return user
+          ? {
+              id: user.id,
+              email: user.email,
+              invited_at: user.invited_at,
+              email_confirmed_at: user.email_confirmed_at,
+              banned_until: user.banned_until,
+              confirmation_sent_at: user.confirmation_sent_at,
+              recovery_sent_at: user.recovery_sent_at,
+            }
+          : null;
+      },
+      async sendInvite(email) {
+        const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
+        return error ? { status: error.status, code: error.code } : null;
+      },
+      async sendRecovery(email) {
+        const { error } = await createStatelessAuthClient().auth.resetPasswordForEmail(email, { redirectTo });
+        return error ? { status: error.status, code: error.code } : null;
+      },
+      now: () => Date.now(),
+      log(event) {
+        // Sanitised by construction: a short profile id tag, the chosen method,
+        // and the provider's status/code. Never an email, token or link.
+        console.error("resendInvitationAction:", JSON.stringify(event));
+      },
+    },
+    profileId,
+  );
 
-  if (inviteError) {
-    console.error("resendInvitationAction failed:", inviteError);
-    return { ok: false, error: "Could not resend the invitation. Please try again." };
-  }
-
-  revalidatePath("/team");
-  return { ok: true };
+  if (result.ok) revalidatePath("/team");
+  return result;
 }

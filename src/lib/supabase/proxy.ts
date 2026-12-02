@@ -12,6 +12,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * happens in the (admin) route group's layout via the Data Access Layer,
  * which is the "secure" check per Next.js's own authentication guidance.
  */
+const PUBLIC_AUTH_ROUTES = new Set(["/auth/confirm", "/auth/callback", "/auth/error"]);
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -52,12 +54,21 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
 
-  const pathname = request.nextUrl.pathname;
+  const pathname = request.nextUrl.pathname.replace(/\/+$/, "") || "/";
   const isLoginRoute = pathname === "/login";
+  // The only routes reachable without a session besides /login: the email-link
+  // pages. Exact matches (no prefix matching) so no operational route can ever
+  // be exposed by this list. They grant nothing by themselves: /auth/confirm
+  // only verifies a one-time token on an explicit click, and /auth/error is
+  // static copy. Signed-in users are deliberately NOT redirected away from them
+  // (see below) so the "already signed in" and error states are reachable.
+  const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.has(pathname);
 
-  if (!user && !isLoginRoute) {
+  if (!user && !isLoginRoute && !isPublicAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Never carry the original query string along: it can contain a one-time token.
+    url.search = "";
     return NextResponse.redirect(url);
   }
 

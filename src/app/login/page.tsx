@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveCurrentProfile } from "@/lib/auth/profile";
 import { LoginForm } from "@/components/login/LoginForm";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthFragmentRedirect } from "@/components/auth/AuthFragmentRedirect";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
@@ -23,8 +24,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   }
 
   return (
-    <AuthShell title="Complex Admin" description="Recruitment operations platform">
-      <LoginForm showInactiveMessage={showInactiveMessage} />
-    </AuthShell>
+    <>
+      {/* A Supabase link error can still land here in the fragment; hand it to /auth/error. */}
+      <AuthFragmentRedirect />
+      <AuthShell title="Complex Admin" description="Recruitment operations platform">
+        <LoginForm showInactiveMessage={showInactiveMessage} />
+      </AuthShell>
+    </>
   );
 }

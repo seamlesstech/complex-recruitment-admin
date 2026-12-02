@@ -11,10 +11,11 @@ import type { Database } from "./database.types";
  * src/lib/supabase/{server,client}.ts.
  *
  * Scope: this client is imported only from src/lib/team/actions.ts (Super
- * Admin team-member invitation + resend, via supabase.auth.admin.*) and
+ * Admin team-member invitation + resend, via supabase.auth.admin.*),
  * src/lib/auth/invite-actions.ts (the narrow, self-only Invited → Active
- * transition after an invitee sets their first password). Nothing else may
- * import this module.
+ * transition after an invitee sets their first password) and
+ * src/lib/auth/onboarding.ts (read-only: the profile + Auth user facts behind
+ * the onboarding eligibility check). Nothing else may import this module.
  *
  * "server-only" is Next.js's built-in webpack alias (see
  * src/lib/auth/profile.ts for the same pattern) — it hard-fails the build if
