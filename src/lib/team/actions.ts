@@ -99,14 +99,21 @@ export async function inviteTeamMemberAction(input: {
   // team member — auth.uid() is null for a service-role connection, which is
   // the documented trusted-administrative-context carve-out in
   // protect_profile_privileged_fields() (rls_foundation.sql).
-  const { error: roleError } = await admin
+  // .select("id"): a zero-row UPDATE raises no error, so without it a missing or
+  // no-longer-Invited profile would be reported as "role set" while the member
+  // silently stayed the least-privileged Viewer.
+  const { data: roleRows, error: roleError } = await admin
     .from("profiles")
     .update({ role })
     .eq("id", invited.user.id)
-    .eq("status", "invited");
+    .eq("status", "invited")
+    .select("id");
 
-  if (roleError) {
-    console.error("inviteTeamMemberAction: role assignment failed", JSON.stringify({ code: roleError.code }));
+  if (roleError || roleRows?.length !== 1) {
+    console.error(
+      "inviteTeamMemberAction: role assignment failed",
+      JSON.stringify({ code: roleError?.code ?? "no_row_updated" }),
+    );
     return {
       ok: false,
       error: "The invitation was sent, but the role could not be set. Please contact support.",

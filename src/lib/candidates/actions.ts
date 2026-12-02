@@ -10,6 +10,7 @@ import {
   updateCandidateAvailabilityAndOwner,
 } from "./queries";
 import type { AddNoteResult, CandidateMutationResult, CreateCandidateResult } from "./types";
+import { validateCandidateUpdateInput } from "./update-result";
 
 /**
  * Every mutating Candidates action re-verifies the caller via
@@ -25,6 +26,11 @@ export async function updateCandidateDetailAction(
   ownerId: string | null,
 ): Promise<CandidateMutationResult> {
   await requireActiveProfile();
+
+  // Server Action arguments are untrusted: validate before touching the database.
+  const input = validateCandidateUpdateInput(candidateId, availability, ownerId);
+  if (!input.ok) return input;
+
   const result = await updateCandidateAvailabilityAndOwner(candidateId, availability, ownerId);
   if (result.ok) {
     revalidatePath(`/candidates/${candidateId}`);

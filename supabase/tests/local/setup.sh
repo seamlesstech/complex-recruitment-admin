@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# LOCAL TEST HARNESS ONLY. Builds two throwaway databases on a LOCAL PostgreSQL server:
+#   cx_before  every migration up to (not including) the Phase 5A migration, plus synthetic fixtures
+#   cx_after   a clone of cx_before with the Phase 5A migration applied
+# and records privilege matrices and data fingerprints for both.
+#
+# Needs a running local PostgreSQL 15+ with a superuser called supabase_admin and trust auth:
+#   PGHOST (default 127.0.0.1)  PGPORT (default 54329)
+# Output directory: OUT (default ./.out next to this script).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+MIGRATIONS="$HERE/../../migrations"
+export PGHOST="${PGHOST:-127.0.0.1}" PGPORT="${PGPORT:-54329}"
+OUT="${OUT:-$HERE/.out}"
+PHASE_5A="20261202100000_database_security_containment.sql"
+mkdir -p "$OUT"
+
+case "$PGHOST" in 127.0.0.1|localhost|::1) ;; *) echo "Refusing to run against non-local host: $PGHOST" >&2; exit 2;; esac
+
+admin() { psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin "$@"; }
+asrole() { psql -X -q -v ON_ERROR_STOP=1 -U postgres "$@"; }
+
+admin -d postgres -f "$HERE/00_cluster_roles.sql"
+admin -d postgres -c "drop database if exists cx_after" -c "drop database if exists cx_before"
+admin -d postgres -c "create database cx_before owner postgres"
+admin -d cx_before -f "$HERE/10_db_shim.sql"
+
+for f in $(ls "$MIGRATIONS"/*.sql | sort); do
+  base="$(basename "$f")"
+  [ "$base" = "$PHASE_5A" ] && continue
+  asrole -d cx_before -1 -f "$f" >/dev/null || { echo "migration failed: $base" >&2; exit 1; }
+done
+admin -d cx_before -f "$HERE/20_fixtures.sql"
+
+admin -d cx_before -f "$HERE/matrix.sql"   > "$OUT/matrix_before.tsv"
+admin -d cx_before -f "$HERE/snapshot.sql" > "$OUT/snapshot_before.txt"
+
+# Clone, then apply the new migration as `postgres` in a single transaction, as the CLI would.
+admin -d postgres -c "create database cx_after template cx_before owner postgres"
+asrole -d cx_after -1 -f "$MIGRATIONS/$PHASE_5A" >/dev/null
+
+admin -d cx_after -f "$HERE/matrix.sql"   > "$OUT/matrix_after.tsv"
+admin -d cx_after -f "$HERE/snapshot.sql" > "$OUT/snapshot_after.txt"
+echo "built cx_before and cx_after; artifacts in $OUT"

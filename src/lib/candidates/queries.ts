@@ -8,6 +8,7 @@ import { applicationStatusFromDb } from "@/lib/applications/enums";
 import { documentFileType } from "@/lib/documents/labels";
 import { availabilityFromDb, availabilityToDb } from "./enums";
 import type { CandidateDetailData, CreateCandidateResult } from "./types";
+import { interpretCandidateUpdate } from "./update-result";
 
 export { getOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
 
@@ -363,19 +364,25 @@ export async function updateCandidateAvailabilityAndOwner(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
 
-  const { error } = await supabase
+  // .select("id") is what makes the outcome observable: an UPDATE that RLS
+  // filters out (a Viewer, or a Recruiter on someone else's candidate) raises
+  // no error and matches zero rows. A save is reported only when exactly this
+  // candidate was updated — see ./update-result.ts.
+  const { data, error } = await supabase
     .from("candidates")
     .update({
       availability: availabilityToDb[availabilityUi],
       owner_id: ownerId,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .is("archived_at", null)
+    .select("id");
 
   if (error) {
-    console.error("updateCandidateAvailabilityAndOwner failed:", error);
-    return { ok: false, error: "Could not save changes. Please try again." };
+    // Only the code is logged: never the raw error object or any row data.
+    console.error("updateCandidateAvailabilityAndOwner failed:", error.code);
   }
-  return { ok: true };
+  return interpretCandidateUpdate(error, data);
 }
 
 export async function addCandidateNote(

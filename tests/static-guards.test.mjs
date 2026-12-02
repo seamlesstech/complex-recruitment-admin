@@ -86,3 +86,49 @@ test("sensitive auth routes carry no-store and no-referrer headers", () => {
     assert.ok(src.includes(needle), needle);
   }
 });
+
+// ---- Phase 5A: database containment invariants -------------------------------------------
+import { readdirSync as _readdir } from "node:fs";
+
+const migrations = _readdir(join(ROOT, "supabase/migrations")).sort();
+const containment = migrations.find((f) => f.includes("database_security_containment"));
+
+test("5A migration exists, is the newest migration and is transaction-safe and self-verifying", () => {
+  assert.ok(containment, "containment migration present");
+  assert.equal(migrations[migrations.length - 1], containment, "must sort after every earlier migration");
+  const sql = read(`supabase/migrations/${containment}`);
+  const code = sql.replace(/--[^\n]*/g, "");
+  // One atomic unit: the runner (SQL editor / CLI) supplies the transaction, so nothing here may
+  // need to run outside one, and the self-check at the end must abort everything if it fails.
+  const outsideVerify = code.replace(/\$verify\$[\s\S]*?\$verify\$/, "");
+  assert.ok(!/\bconcurrently\b|\bvacuum\b|\bcommit\s*;|\bbegin\s*;/i.test(outsideVerify), "no transaction-incompatible or transaction-control statements");
+  assert.match(code, /\$verify\$/);
+  assert.match(code, /containment check failed/);
+});
+
+test("5A migration never grants anon anything beyond SELECT on public_jobs", () => {
+  const sql = read(`supabase/migrations/${containment}`).replace(/--[^\n]*/g, "");
+  const anonGrants = [...sql.matchAll(/grant\s+([^;]*?)\s+to\s+([^;]*);/gi)].filter((m) => /\banon\b/i.test(m[2]));
+  for (const [, privs, , ] of anonGrants) assert.match(privs, /select\s+on\s+(table\s+)?public_jobs/i);
+  assert.ok(!/grant\s+all/i.test(sql), "no GRANT ALL anywhere");
+});
+
+test("5A migration makes the notification-preferences view security_invoker and anon-less", () => {
+  const sql = read(`supabase/migrations/${containment}`);
+  assert.match(sql, /effective_notification_preferences\s+with\s*\(\s*security_invoker\s*=\s*true\s*\)/i);
+  assert.match(sql, /auth\.uid\(\)/);
+});
+
+test("no migration after the containment one re-grants broad access to anon/authenticated", () => {
+  for (const f of migrations.filter((m) => m > containment)) {
+    const sql = read(`supabase/migrations/${f}`).replace(/--[^\n]*/g, "");
+    assert.ok(!/grant\s+all[^;]*\bto\s+[^;]*\b(anon|authenticated)\b/i.test(sql), `${f} re-grants ALL`);
+  }
+});
+
+test("the Admin app never calls the Storage upload/update APIs with a staff session (CV files are immutable)", () => {
+  for (const file of sources) {
+    const src = readFileSync(file, "utf8");
+    assert.ok(!/\.storage\s*\.from\([^)]*\)\s*\.(upload|update|remove|move|copy)\(/.test(src), `${relative(ROOT, file)} writes to Storage`);
+  }
+});
