@@ -1,7 +1,7 @@
 # Phase 5A — Database security containment
 
 Migration: `supabase/migrations/20261202100000_database_security_containment.sql`
-Status: **prepared and tested locally. Not applied to production.**
+Status: **applied to production on 2026-12-02** (project `lumbusvrrdlmfcpmxhye`), after the application change (commit `8d5a1f1`) was deployed. See "Production record" below.
 
 Forward-only. Changes no row of data, creates no table, modifies no previously applied migration.
 It only removes access that was never intended, re-grants the exact minimum each flow needs, and
@@ -178,3 +178,20 @@ grant execute on function public.<fn>() to authenticated;
 - The global `postgres` default that removes `PUBLIC` EXECUTE on new functions also applies to functions a future `create extension` run as `postgres` creates. If one is enabled later and its functions turn out to be uncallable, grant `EXECUTE` on that extension's functions deliberately.
 - `anon` and `authenticated` hold table-level privileges on `storage.objects` and `storage.buckets` (Supabase-managed, left alone). RLS on those tables is the barrier: no policy applies to `anon`, and after this migration the only `authenticated` policy on `storage.objects` is the read policy.
 - Local verification models Supabase; it does not run GoTrue, PostgREST or the Storage API. See `supabase/tests/local/README.md`.
+
+## Production record (2026-12-02)
+
+- Application change: commit `8d5a1f1`; GitHub reports the Vercel deployment completed. Deployed before the migration.
+- Migration applied alone, atomically, through the Supabase SQL editor (as `postgres`), after a rolled-back dry run (`begin; <file>; rollback;`) that passed the self-check and left the catalog fingerprint unchanged. The editor ran the file's exact bytes (SHA-256 `d41818ed...6597a996`). The self-check passed; the version `20261202100000` was then recorded in `supabase_migrations.schema_migrations` (28 rows; `statements` left null).
+- Verification: the live public-schema catalog fingerprint now equals that of the locally tested end state in all 14 categories; every table row-count/md5, the Storage object list, Auth user count, provider ACLs and role flags are identical before and after; the only default-privilege difference is the intended one.
+- Live anonymous probes (publishable key, count/status only): `public_jobs` 200 (1 vacancy); the preferences view, every internal table, the RLS helper RPC: 401/`42501`; `convert_enquiry` and the rate-limit RPC not visible; Storage list of the private bucket returns 0 of 5 objects; bucket not public.
+
+### Controlled write tests (prepared; NOT yet run, each needs approval and synthetic data)
+
+1. Authorised candidate save: create a synthetic candidate as a Recruiter, change availability and owner; expect success and the new value in the database.
+2. Denied candidate save: as a Viewer (or a Recruiter on someone else's candidate) change availability; expect a failure message and an unchanged value, never "saved".
+3. Staff CV overwrite refusal: with a staff session, attempt a Storage upload to, and an update of, an existing synthetic CV path; expect refusal; the object and record are unchanged.
+4. Authorised CV download: the synthetic CV's `/api/documents/{id}` returns a signed URL that serves the synthetic file.
+5. Public CV upload and versioning: two Website applications by the same synthetic applicant with different synthetic PDFs; expect the first CV superseded, the new one current, and each application linked to its own CV.
+6. Invitation role assignment: invite a synthetic test mailbox the owner controls; expect the profile to receive the requested role (the action now fails loudly if it does not).
+Clean up synthetic rows afterwards as `postgres` (no staff session can delete them).
