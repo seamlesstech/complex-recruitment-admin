@@ -1,7 +1,7 @@
 # Phase 5B — Candidate document access control
 
 Migration: `supabase/migrations/20261202130000_candidate_document_access_control.sql`
-Status: **reviewed and approved for controlled production deployment** (Admin app first, then this migration alone). The deployment and application record is section 16. Phase 5A is applied to production.
+Status: **applied to production on 2026-12-03** (Admin build `c7ad643` deployed and verified first, then this migration alone, in one transaction). The record is section 16. Phase 5A is applied to production.
 
 Forward-only, changes no row of data, creates no table, modifies no previously applied migration. It is purely
 *restrictive* (for Recruiters, and for assignment integrity) and identical for the admin tier on reads. A `DO $verify$`
@@ -9,7 +9,7 @@ self-check at the end rolls back the whole migration unless the end state is exa
 
 Evidence labels: **[source]** read from code/SQL; **[local]** executed on the local PostgreSQL 17 harness (privileges, RLS,
 triggers, functions, concurrent sessions: **not** GoTrue, PostgREST or the Storage service); **[browser]** rendered in the in-app
-browser with synthetic data; **[prod]** verified on production; **[untested]** not yet tested. Items become **[prod]** only in section 16, as they are verified.
+browser with synthetic data; **[prod]** verified on production; **[untested]** not yet tested. Production results are in section 16 and marked **[prod]**.
 
 ## 1. Final document permissions matrix
 
@@ -199,9 +199,14 @@ The Website (not modified) uses the **service role** for applications, CV upload
 * A Recruiter who loses access through reassignment can still use a URL issued within the previous 120 s.
 * No manual Admin CV upload (not in scope); content hash and audit logging are recommendations only.
 
-## 16. Deployment and application record
+## 16. Deployment and application record (2026-12-03)
 
-Recorded after deployment (see below).
+* **Admin deployed first:** commit `c7ad643` pushed to `main`; Vercel reported "Deployment has completed". Before touching the database, production Admin (old schema, new build) rendered Dashboard, Jobs, Candidates, Applications, Staff Requests, Enquiries, Team, Settings, Activity and Notifications with no error, and a Super Admin saw the full documents list [prod].
+* **Preflight (read-only, nothing changed):** production schema identical in all 14 catalog categories to the post-5A baseline; migration history 28 rows, names and order identical to the repository; 8 candidates and 9 applications, all unassigned except none owned by a Viewer or inactive account; 5 documents (4 current, 1 superseded), 5 links, 0 cross-candidate links, 5 Storage objects with 0 orphans, 0 documents without an object, 0 inconsistent paths; `email_normalized` consistent for every candidate. Pre-change definitions, policies, grants and the fingerprint were saved **outside Git** (`~/complex-recruitment-preflight-phase5b/`); these are schema snapshots, **not** business-data or Storage backups.
+* **Dry run:** the exact migration (sha256 `19e92ddb1de56cf119cccc307e3a27ac53921b8d4ebbf5e2fc742d8f0699e028`, verified in the browser against the committed file) followed by a block that raised an exception, so the whole run rolled back. The self-check passed inside it; 4 functions, 2 triggers, 3 read policies; a Super Admin saw 5 documents / 5 links / 5 objects and the Recruiter saw 0 / 0 / 0. A follow-up query confirmed nothing persisted.
+* **Applied:** only `20261202130000_candidate_document_access_control.sql`, in one transaction through the SQL editor, with its `supabase_migrations.schema_migrations` row (version `20261202130000`, name `candidate_document_access_control`, `statements` = the migration text; the 5A row has an empty `statements` array). No `db push`. The `$verify$` self-check passed.
+* **Live verification [prod]:** all 14 catalog categories identical to the tested local `cx_5b` fingerprint (D 48 -> 60, H 16 -> 20, I 18 -> 20, F changed, the other eleven unchanged); history 29 rows; Super Admin 5/5/5 and `staff_can_read_candidate_document` true; Recruiter 0/0/0 and false (nothing assigned yet); anonymous: `42501` on the table, on both functions, and 0 Storage objects; 8 candidates / 9 applications / 5 documents / 5 links / 5 objects unchanged, links intact, 0 orphans, no row updated since September; the Admin document route still redirects (signed URL minted, **not followed**, no CV opened) and an unknown id is 404; every Admin page and every candidate and application detail page rendered after the change; Postgres logs for the period contain only the migration and verification statements.
+* **Not exercised on production:** a real signed-in Recruiter or Viewer (no production test accounts were created or modified), real PostgREST/Storage HTTP calls with a Recruiter JWT, a Website submission (it would create real records and emails), and signed-URL lifetime/revocation. These remain **[untested]** and need approved test accounts.
 
 ## 17. Outstanding pre-launch issue: public applicant identity and candidate ownership (separate task)
 
