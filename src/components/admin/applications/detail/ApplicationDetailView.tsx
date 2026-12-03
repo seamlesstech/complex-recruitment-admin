@@ -28,7 +28,7 @@ export function ApplicationDetailView({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { application, candidate, vacancy, documents, notes, activity } = detail;
+  const { application, candidate, vacancy, documents, documentsAccess, notes, activity } = detail;
 
   const [status, setStatus] = useState<ApplicationStatus>(application.status);
   const [ownerId, setOwnerId] = useState(detail.ownerId ?? "");
@@ -109,7 +109,7 @@ export function ApplicationDetailView({
             source={detail.source}
             applicantMessage={detail.applicantMessage}
           />
-          <DocumentsSection documents={documents} />
+          <DocumentsSection documents={documents} access={documentsAccess} />
           <NotesSection
             entityId={application.id}
             initialNotes={notes}

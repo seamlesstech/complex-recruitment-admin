@@ -6,11 +6,19 @@ import type { NoteRecord } from "@/lib/mock/detail-shared";
 import type { Candidate, CandidateApplication } from "@/lib/mock/types";
 import { applicationStatusFromDb } from "@/lib/applications/enums";
 import { documentFileType } from "@/lib/documents/labels";
+import {
+  resolveCandidateDocumentsAccess,
+  showsVersionHistory,
+  type DocumentsAccess,
+} from "@/lib/documents/access-state";
+import { candidateDocumentContext } from "@/lib/documents/context-labels";
+import { resolveCurrentProfile } from "@/lib/auth/profile";
+import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { availabilityFromDb, availabilityToDb } from "./enums";
 import type { CandidateDetailData, CreateCandidateResult } from "./types";
 import { interpretCandidateUpdate } from "./update-result";
 
-export { getOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
+export { getAssignableOwnerOptions, getOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
 
 /**
  * Same reusable pattern established in src/lib/jobs/queries.ts:
@@ -255,7 +263,10 @@ function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
-async function getCandidateDocuments(candidateId: string) {
+async function getCandidateDocuments(candidateId: string, access: DocumentsAccess) {
+  // A role with no document access (Viewer) never queries them; the database would return nothing
+  // anyway, and the screen then says so instead of pretending nothing was uploaded.
+  if (access.level === "none") return [];
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -275,7 +286,10 @@ async function getCandidateDocuments(candidateId: string) {
 
   const rows = data as unknown as DocumentRow[];
 
-  // Version numbers per document type, oldest = Version 1 (rows arrive newest first).
+  // Version numbers per document type, oldest = Version 1 (rows arrive newest first). Only
+  // meaningful, and only shown, when the viewer can see every version; a Recruiter limited to one
+  // application's CV would otherwise see misleading numbers and learn that other versions exist.
+  const showHistory = showsVersionHistory(access);
   const versionOf = new Map<string, number>();
   const seenPerType = new Map<string, number>();
   for (const row of [...rows].reverse()) {
@@ -286,7 +300,12 @@ async function getCandidateDocuments(candidateId: string) {
 
   return rows.map((row) => {
     const fileType = documentFileType(row.mime_type);
-    const context = `Version ${versionOf.get(row.id)} · ${row.is_current ? "Current" : "Superseded"} · Uploaded ${formatFullDate(row.uploaded_at)}`;
+    const context = candidateDocumentContext({
+      version: versionOf.get(row.id),
+      isCurrent: row.is_current,
+      uploaded: formatFullDate(row.uploaded_at),
+      showHistory,
+    });
     return {
       id: row.id,
       documentId: row.id,
@@ -323,10 +342,17 @@ export async function getCandidateForDetail(id: string): Promise<CandidateDetail
   const row = data as unknown as CandidateListRow;
   const candidate = mapListRowToCandidate(row);
 
+  const resolution = await resolveCurrentProfile();
+  const documentsAccess = resolveCandidateDocumentsAccess({
+    role: resolution.kind === "active" ? resolution.profile.role : null,
+    profileId: resolution.kind === "active" ? resolution.profile.id : null,
+    candidateOwnerId: row.owner_id,
+  });
+
   const [applications, notes, documents] = await Promise.all([
     getApplicationHistory(candidate.id, candidate.name),
     getCandidateNotes(candidate.id),
-    getCandidateDocuments(candidate.id),
+    getCandidateDocuments(candidate.id, documentsAccess),
   ]);
 
   // A minimal, honest activity feed derived only from real fields already
@@ -352,6 +378,7 @@ export async function getCandidateForDetail(id: string): Promise<CandidateDetail
     registeredLabel: formatFullDate(candidate.registeredAt),
     applications,
     documents,
+    documentsAccess,
     notes,
     activity,
   };
@@ -472,6 +499,12 @@ export async function createCandidate(
     console.error("createCandidate failed:", error);
     if (error.code === "23505") {
       return { ok: false, error: "A candidate with this email already exists." };
+    }
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
+    if (error.code === "42501") {
+      // A Recruiter may leave a new candidate unassigned or assign it to themselves only.
+      return { ok: false, error: "You can leave a new candidate unassigned or assign it to yourself only." };
     }
     return { ok: false, error: "Could not create the candidate. Please try again." };
   }

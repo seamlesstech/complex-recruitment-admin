@@ -24,7 +24,7 @@ export function CandidateDetailView({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { candidate, registeredLabel, applications, documents, notes, activity } = detail;
+  const { candidate, registeredLabel, applications, documents, documentsAccess, notes, activity } = detail;
 
   const [availability, setAvailability] = useState<CandidateAvailability>(
     candidate.availability,
@@ -99,7 +99,7 @@ export function CandidateDetailView({
             registeredLabel={registeredLabel}
           />
           <ApplicationHistorySection applications={applications} />
-          <DocumentsSection documents={documents} />
+          <DocumentsSection documents={documents} access={documentsAccess} />
           <NotesSection
             entityId={candidate.id}
             initialNotes={notes}

@@ -14,6 +14,7 @@ MIGRATIONS="$HERE/../../migrations"
 export PGHOST="${PGHOST:-127.0.0.1}" PGPORT="${PGPORT:-54329}"
 OUT="${OUT:-$HERE/.out}"
 PHASE_5A="20261202100000_database_security_containment.sql"
+PHASE_5B="20261202130000_candidate_document_access_control.sql"
 mkdir -p "$OUT"
 
 case "$PGHOST" in 127.0.0.1|localhost|::1) ;; *) echo "Refusing to run against non-local host: $PGHOST" >&2; exit 2;; esac
@@ -29,6 +30,7 @@ admin -d cx_before -f "$HERE/10_db_shim.sql"
 for f in $(ls "$MIGRATIONS"/*.sql | sort); do
   base="$(basename "$f")"
   [ "$base" = "$PHASE_5A" ] && continue
+  [ "$base" = "$PHASE_5B" ] && continue
   asrole -d cx_before -1 -f "$f" >/dev/null || { echo "migration failed: $base" >&2; exit 1; }
 done
 admin -d cx_before -f "$HERE/20_fixtures.sql"
@@ -42,4 +44,20 @@ asrole -d cx_after -1 -f "$MIGRATIONS/$PHASE_5A" >/dev/null
 
 admin -d cx_after -f "$HERE/matrix.sql"   > "$OUT/matrix_after.tsv"
 admin -d cx_after -f "$HERE/snapshot.sql" > "$OUT/snapshot_after.txt"
-echo "built cx_before and cx_after; artifacts in $OUT"
+
+# ---- Phase 5B -------------------------------------------------------------------------------
+#   cx_5b      clone of cx_after + the 5B migration (base fixtures only: for the 5A suite to re-run)
+#   cx_5bfx_pre clone of cx_after + the extra 5B fixtures, WITHOUT the 5B migration (shows the gap)
+#   cx_5bfx    clone of cx_5bfx_pre + the 5B migration (the document-access suite runs here)
+admin -d postgres -c "drop database if exists cx_5bfx" -c "drop database if exists cx_5bfx_pre" -c "drop database if exists cx_5b"
+admin -d postgres -c "create database cx_5b template cx_after owner postgres"
+asrole -d cx_5b -1 -f "$MIGRATIONS/$PHASE_5B" >/dev/null
+admin -d postgres -c "create database cx_5bfx_pre template cx_after owner postgres"
+admin -d cx_5bfx_pre -f "$HERE/30_fixtures_5b.sql"
+admin -d cx_5bfx_pre -f "$HERE/matrix.sql"   > "$OUT/matrix_5bfx_pre.tsv"
+admin -d cx_5bfx_pre -f "$HERE/snapshot.sql" > "$OUT/snapshot_5bfx_pre.txt"
+admin -d postgres -c "create database cx_5bfx template cx_5bfx_pre owner postgres"
+asrole -d cx_5bfx -1 -f "$MIGRATIONS/$PHASE_5B" >/dev/null
+admin -d cx_5bfx -f "$HERE/matrix.sql"   > "$OUT/matrix_5bfx.tsv"
+admin -d cx_5bfx -f "$HERE/snapshot.sql" > "$OUT/snapshot_5bfx.txt"
+echo "built cx_before, cx_after, cx_5b, cx_5bfx_pre and cx_5bfx; artifacts in $OUT"

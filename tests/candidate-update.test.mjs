@@ -65,3 +65,19 @@ test("the mutation really asks for the row back and routes through the interpret
   assert.match(body, /interpretCandidateUpdate\(/);
   assert.doesNotMatch(body, /return \{ ok: true \}/, "must not report success unconditionally");
 });
+
+// Phase 5B: friendly wording for the database's assignment rules (no rule names or SQL leak through).
+import { assignmentRuleMessage, OWNER_NOT_ELIGIBLE_MESSAGE, CLAIM_INELIGIBLE_MESSAGE } from "../src/lib/team/assignment-errors.ts";
+
+test("an ineligible assignee (inactive account or Viewer) gets a clear message on a candidate save", () => {
+  const r = interpretCandidateUpdate({ code: "23514", message: "owner_not_eligible" }, null);
+  assert.deepEqual(r, { ok: false, error: OWNER_NOT_ELIGIBLE_MESSAGE });
+});
+test("assignment rule messages are recognised only for their own code and rule", () => {
+  assert.equal(assignmentRuleMessage({ code: "23514", message: "owner_not_eligible" }), OWNER_NOT_ELIGIBLE_MESSAGE);
+  assert.equal(assignmentRuleMessage({ code: "42501", message: "application_claim_ineligible" }), CLAIM_INELIGIBLE_MESSAGE);
+  assert.equal(assignmentRuleMessage({ code: "42501", message: "new row violates row-level security policy" }), null);
+  assert.equal(assignmentRuleMessage({ code: "23514", message: "some other check" }), null);
+  assert.equal(assignmentRuleMessage(null), null);
+  assert.ok(!/owner_not_eligible|application_claim|42501|policy/i.test(OWNER_NOT_ELIGIBLE_MESSAGE + CLAIM_INELIGIBLE_MESSAGE));
+});

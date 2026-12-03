@@ -1,5 +1,6 @@
 import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/mock/detail-shared";
 import type { Candidate, CandidateApplication } from "@/lib/mock/types";
+import type { DocumentsAccess } from "@/lib/documents/access-state";
 
 /** id + display label — the only shape the toolbar/editor <select>s need. */
 export interface OptionItem {
@@ -16,6 +17,8 @@ export interface CandidateDetailData {
   registeredLabel: string;
   applications: CandidateApplication[];
   documents: DocumentRecord[];
+  /** How much of the document history this user may be shown (presentation only; RLS decides). */
+  documentsAccess: DocumentsAccess;
   notes: NoteRecord[];
   activity: ActivityItem[];
 }

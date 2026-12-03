@@ -1,5 +1,6 @@
 import { UUID_PATTERN } from "../format.ts";
 import { availabilityToDb } from "./enums.ts";
+import { assignmentRuleMessage } from "../team/assignment-errors.ts";
 
 /**
  * Pure helpers behind updateCandidateAvailabilityAndOwner (Phase 5A, F-9).
@@ -53,6 +54,8 @@ export function interpretCandidateUpdate(
   rows: readonly unknown[] | null | undefined,
 ): CandidateUpdateOutcome {
   if (error) {
+    const rule = assignmentRuleMessage(error as { code?: string | null; message?: string | null });
+    if (rule) return { ok: false, error: rule };
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "The selected owner could not be found." };
     }

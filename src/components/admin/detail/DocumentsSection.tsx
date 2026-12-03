@@ -1,6 +1,7 @@
 import { FileText } from "lucide-react";
 import { DetailCard } from "./DetailCard";
 import type { DocumentRecord } from "@/lib/mock/detail-shared";
+import { emptyDocumentsMessage, type DocumentsAccess } from "@/lib/documents/access-state";
 
 const actionClass =
   "shrink-0 rounded text-sm font-medium text-fg-muted outline-none transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red";
@@ -16,8 +17,11 @@ function documentHref(documentId: string, mode: "view" | "download") {
 
 export function DocumentsSection({
   documents,
+  access,
 }: {
   documents: DocumentRecord[];
+  /** What this user may be shown. Presentation only: the database decides what is readable. */
+  access: DocumentsAccess;
 }) {
   return (
     <DetailCard title="Documents">
@@ -78,7 +82,7 @@ export function DocumentsSection({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-fg-muted">No documents on file yet.</p>
+        <p className="text-sm text-fg-muted">{emptyDocumentsMessage(access)}</p>
       )}
     </DetailCard>
   );

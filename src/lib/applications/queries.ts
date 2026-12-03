@@ -10,6 +10,14 @@ import {
   UUID_PATTERN,
 } from "@/lib/format";
 import { documentFileType } from "@/lib/documents/labels";
+import {
+  resolveApplicationDocumentsAccess,
+  showsVersionHistory,
+  type DocumentsAccess,
+} from "@/lib/documents/access-state";
+import { applicationDocumentContext } from "@/lib/documents/context-labels";
+import { resolveCurrentProfile } from "@/lib/auth/profile";
+import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { applicationStatusFromDb, applicationStatusToDb } from "./enums";
 import type {
   AddApplicationNoteResult,
@@ -183,7 +191,12 @@ async function getApplicationNotes(applicationId: string): Promise<NoteRecord[]>
  * Candidate, because it's still what this Application was submitted with.
  * Metadata only: no storage paths, signed URLs or public URLs are read.
  */
-async function getApplicationDocuments(applicationId: string): Promise<DocumentRecord[]> {
+async function getApplicationDocuments(
+  applicationId: string,
+  access: DocumentsAccess,
+): Promise<DocumentRecord[]> {
+  // A role with no document access (Viewer) never queries them.
+  if (access.level === "none") return [];
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -209,9 +222,12 @@ async function getApplicationDocuments(applicationId: string): Promise<DocumentR
   // Version number of each linked document among the Candidate's versions of the
   // same type (oldest = Version 1), so staff can see when an Application was
   // submitted with a CV that has since been replaced on the Candidate profile.
+  // Only for a viewer who can see every version: a Recruiter limited to this application's CV would
+  // get a wrong "n of total" and a hint that other versions exist, so the numbering is skipped.
+  const showHistory = showsVersionHistory(access);
   const versionOf = new Map<string, { version: number; total: number }>();
   const lineages = new Map(docs.map(({ doc }) => [`${doc.candidate_id}:${doc.document_type_id}`, doc]));
-  for (const doc of lineages.values()) {
+  for (const doc of showHistory ? lineages.values() : []) {
     const { data: versions, error: versionsError } = await supabase
       .from("candidate_documents")
       .select("id")
@@ -228,11 +244,6 @@ async function getApplicationDocuments(applicationId: string): Promise<DocumentR
   }
 
   return docs.map(({ link, doc }) => {
-    const numbering = versionOf.get(doc.id);
-    const version = numbering ? `Version ${numbering.version} of ${numbering.total}` : null;
-    const standing = doc.is_current
-      ? "Candidate's current version"
-      : "Since superseded on the candidate profile";
     return {
       id: link.id,
       documentId: doc.id,
@@ -241,11 +252,12 @@ async function getApplicationDocuments(applicationId: string): Promise<DocumentR
       fileName: doc.original_filename,
       fileType: documentFileType(doc.mime_type),
       fileSize: formatFileSize(doc.size_bytes),
-      context: [
-        `Submitted with this application ${formatDateTime(link.linked_at)}`,
-        version,
-        standing,
-      ].filter(Boolean).join(" · "),
+      context: applicationDocumentContext({
+        linkedAt: formatDateTime(link.linked_at),
+        numbering: versionOf.get(doc.id) ?? null,
+        isCurrent: doc.is_current,
+        showHistory,
+      }),
       expiryLabel: doc.expiry_date ? `Expires ${formatFullDate(doc.expiry_date)}` : undefined,
     };
   });
@@ -296,7 +308,7 @@ export async function getApplicationForDetail(id: string): Promise<ApplicationDe
     .from("applications")
     .select(`
       id, reference, status, source, submitted_at, read_at, owner_id, applicant_message,
-      candidate:candidates!candidate_id(id, reference, full_name, email, phone, location),
+      candidate:candidates!candidate_id(id, reference, full_name, email, phone, location, owner_id),
       job:jobs!job_id(
         id, reference, title, location, employment_type, work_pattern, pay_type, pay_from, pay_to, workplace_type,
         employer:employers!employer_id(name)
@@ -319,9 +331,17 @@ export async function getApplicationForDetail(id: string): Promise<ApplicationDe
     return null;
   }
 
+  const resolution = await resolveCurrentProfile();
+  const documentsAccess = resolveApplicationDocumentsAccess({
+    role: resolution.kind === "active" ? resolution.profile.role : null,
+    profileId: resolution.kind === "active" ? resolution.profile.id : null,
+    applicationOwnerId: row.owner_id,
+    candidateOwnerId: candidate.owner_id,
+  });
+
   const [notes, documents, activity] = await Promise.all([
     getApplicationNotes(row.id),
-    getApplicationDocuments(row.id),
+    getApplicationDocuments(row.id, documentsAccess),
     getApplicationActivity(row.id),
   ]);
 
@@ -362,6 +382,7 @@ export async function getApplicationForDetail(id: string): Promise<ApplicationDe
       pay: formatPayForDisplay(job.pay_type, job.pay_from, job.pay_to),
     },
     documents,
+    documentsAccess,
     notes,
     activity,
   };
@@ -387,6 +408,8 @@ export async function updateApplicationStatusAndOwner(
 
   if (error) {
     console.error("updateApplicationStatusAndOwner failed:", error);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "The selected recruiter could not be found." };
     }

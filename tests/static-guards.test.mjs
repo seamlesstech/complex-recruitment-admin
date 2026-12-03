@@ -93,9 +93,11 @@ import { readdirSync as _readdir } from "node:fs";
 const migrations = _readdir(join(ROOT, "supabase/migrations")).sort();
 const containment = migrations.find((f) => f.includes("database_security_containment"));
 
-test("5A migration exists, is the newest migration and is transaction-safe and self-verifying", () => {
+test("5A migration exists, sorts after every pre-5A migration and is transaction-safe and self-verifying", () => {
   assert.ok(containment, "containment migration present");
-  assert.equal(migrations[migrations.length - 1], containment, "must sort after every earlier migration");
+  const pre5A = migrations.filter((m) => m < containment);
+  assert.ok(pre5A.length > 0 && migrations.indexOf(containment) === pre5A.length, "no migration may sort between the earlier ones and 5A out of order");
+  assert.ok(migrations.slice(pre5A.length + 1).every((m) => m > containment), "later migrations come strictly after 5A");
   const sql = read(`supabase/migrations/${containment}`);
   const code = sql.replace(/--[^\n]*/g, "");
   // One atomic unit: the runner (SQL editor / CLI) supplies the transaction, so nothing here may
@@ -130,5 +132,111 @@ test("the Admin app never calls the Storage upload/update APIs with a staff sess
   for (const file of sources) {
     const src = readFileSync(file, "utf8");
     assert.ok(!/\.storage\s*\.from\([^)]*\)\s*\.(upload|update|remove|move|copy)\(/.test(src), `${relative(ROOT, file)} writes to Storage`);
+  }
+});
+
+// ---- Phase 5B: candidate document access control -----------------------------------------
+const docAccess = migrations.find((f) => f.includes("candidate_document_access_control"));
+
+test("5B migration exists, sorts after the 5A migration and is transaction-safe and self-verifying", () => {
+  assert.ok(docAccess, "document access migration present");
+  assert.ok(docAccess > containment, "must apply after the 5A containment migration");
+  assert.equal(migrations[migrations.length - 1], docAccess, "must be the newest migration");
+  const code = read(`supabase/migrations/${docAccess}`).replace(/--[^\n]*/g, "");
+  const outsideVerify = code.replace(/\$verify\$[\s\S]*?\$verify\$/, "");
+  assert.ok(!/\bconcurrently\b|\bvacuum\b|\bcommit\s*;|\bbegin\s*;/i.test(outsideVerify), "no transaction control");
+  assert.match(code, /document access check failed/);
+});
+
+test("5B migration: every function is SECURITY DEFINER with an EMPTY search_path, and no client role can run the triggers", () => {
+  const code = read(`supabase/migrations/${docAccess}`).replace(/--[^\n]*/g, "");
+  const names = [
+    "staff_can_read_candidate_document",
+    "staff_can_read_candidate_document_object",
+    "guard_candidate_ownership_identity",
+    "guard_application_ownership_identity",
+  ];
+  const defs = code.match(/create or replace function public\.\w+\([^)]*\)[\s\S]*?\$\$;/gi) ?? [];
+  assert.equal(defs.length, names.length, "exactly the four functions are defined");
+  for (const def of defs) {
+    assert.match(def, /security definer/i);
+    assert.match(def, /set search_path = ''/i, "empty search_path");
+    assert.ok(!/(?<!distinct\s)\bfrom\s+(?!public\.|pg_catalog\.|\()\w+/i.test(def), "every table reference is schema-qualified");
+    assert.ok(!/\bjoin\s+(?!public\.)\w+/i.test(def), "every join is schema-qualified");
+  }
+  for (const fn of names) {
+    assert.match(code, new RegExp(`revoke all on function public\\.${fn}\\([^)]*\\) from public, anon, authenticated`, "i"));
+  }
+  for (const fn of names.slice(0, 2)) {
+    assert.match(code, new RegExp(`grant execute on function public\\.${fn}\\([^)]*\\) to authenticated`, "i"));
+  }
+  assert.ok(!/grant[^;]*\bto\b[^;]*\b(anon|public)\b/i.test(code), "nothing is granted to anon or PUBLIC");
+  assert.ok(!/grant execute[^;]*guard_/i.test(code), "trigger functions are not granted to anyone");
+});
+
+test("5B migration: all three read paths use the shared function; no 'any recruiter' and no administrator-only Storage exception remains", () => {
+  const code = read(`supabase/migrations/${docAccess}`).replace(/--[^\n]*/g, "");
+  assert.match(code, /alter policy candidate_documents_select on public\.candidate_documents\s+using \(public\.staff_can_read_candidate_document\(id\)\)/i);
+  assert.match(code, /alter policy application_documents_select on public\.application_documents\s+using \(public\.staff_can_read_candidate_document\(candidate_document_id\)\)/i);
+  const storage = code.match(/alter policy "candidate documents readable by internal staff" on storage\.objects[\s\S]*?;/i)?.[0] ?? "";
+  assert.match(storage, /public\.staff_can_read_candidate_document_object\(name\)/);
+  assert.match(storage, /bucket_id = 'candidate-documents'/);
+  assert.ok(!/is_admin_tier/.test(storage), "no administrator exception for objects without a metadata record");
+  const policies = code.match(/alter policy[\s\S]*?;/gi) ?? [];
+  assert.equal(policies.length, 5, "three read policies and the two insert policies");
+  for (const body of policies.slice(0, 3)) assert.ok(!/current_profile_role\(\)[^;]*recruiter/i.test(body), "no blanket recruiter predicate");
+  assert.ok(!/create policy|grant\s+(insert|update|delete|all)/i.test(code), "5B adds no policy or write privilege");
+});
+
+test("5B migration: ownership guards exist for candidates and applications and bind inactive assignees for every caller", () => {
+  const code = read(`supabase/migrations/${docAccess}`).replace(/--[^\n]*/g, "");
+  assert.match(code, /create trigger guard_candidates_ownership_identity\s+before insert or update of owner_id, email on public\.candidates/i);
+  assert.match(code, /create trigger guard_applications_ownership_identity\s+before insert or update of owner_id, candidate_id on public\.applications/i);
+  assert.match(code, /alter policy candidates_insert[\s\S]*owner_id is null or owner_id = public\.current_profile_id\(\)/i);
+  assert.match(code, /alter policy applications_insert[\s\S]*owner_id is null or owner_id = public\.current_profile_id\(\)/i);
+  assert.match(code, /raise exception 'owner_not_eligible' using errcode = '23514'/);
+  assert.match(code, /p\.role in \('super_admin', 'admin_manager', 'recruiter'\)/, "assignees are limited to active Super Admins, Managers and Recruiters");
+  assert.match(code, /application_has_linked_documents/);
+  assert.match(code, /application_claim_ineligible/);
+  assert.match(code, /candidate_identity_protected/);
+});
+
+test("signed document URLs stay short-lived, are minted from the caller's own session and never use the privileged client", () => {
+  const src = read("src/lib/documents/access.ts");
+  assert.match(src, /SIGNED_URL_TTL_SECONDS = 120/);
+  assert.ok(!/supabase\/admin/.test(src), "document access must use the caller's session so RLS and Storage policies apply");
+  assert.match(src, /createSignedUrl\(/);
+  assert.ok(!/createSignedUrls\(|getPublicUrl\(/.test(src), "no batch or permanent public URLs");
+});
+
+test("the Documents card renders only document ids in links (no Storage paths, no signed URLs)", () => {
+  const code = read("src/components/admin/detail/DocumentsSection.tsx");
+  assert.ok(!/object_path|objectPath|signedUrl|createSignedUrl|storage\./i.test(code));
+  assert.match(code, /\/api\/documents\/\$\{encodeURIComponent\(documentId\)\}/);
+});
+
+test("document queries never select Storage paths and skip the query entirely for roles without document access", () => {
+  for (const f of ["src/lib/candidates/queries.ts", "src/lib/applications/queries.ts"]) {
+    const src = read(f);
+    assert.ok(!/object_path/.test(src), `${f} must not read object_path`);
+    assert.match(src, /access\.level === "none"\) return \[\]/);
+  }
+});
+
+test("candidate and application assignment selectors offer exactly the roles the database accepts as assignees", () => {
+  const lookups = read("src/lib/lookups/queries.ts");
+  const roles = lookups.match(/ASSIGNABLE_ROLES = \[([^\]]*)\]/)?.[1].match(/"([^"]+)"/g)?.map((x) => x.replace(/"/g, "")).sort();
+  assert.deepEqual(roles, ["admin_manager", "recruiter", "super_admin"]);
+  const mig = read(`supabase/migrations/${docAccess}`);
+  assert.match(mig, /p\.role in \('super_admin', 'admin_manager', 'recruiter'\)/);
+  for (const page of [
+    "src/app/(admin)/candidates/page.tsx",
+    "src/app/(admin)/candidates/[id]/page.tsx",
+    "src/app/(admin)/applications/page.tsx",
+    "src/app/(admin)/applications/[id]/page.tsx",
+  ]) {
+    const src = read(page);
+    assert.match(src, /getAssignableOwnerOptions\(\)/, page);
+    assert.ok(!/getOwnerOptions\(\)/.test(src), `${page} must not offer Viewers as assignees`);
   }
 });

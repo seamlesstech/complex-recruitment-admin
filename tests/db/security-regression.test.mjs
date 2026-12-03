@@ -25,6 +25,10 @@ const enabled = process.env.DB_TEST === "1";
 if (enabled && !["127.0.0.1", "localhost", "::1"].includes(HOST)) {
   throw new Error(`Refusing to run database tests against non-local host ${HOST}`);
 }
+// Phase 5B narrows Recruiter document visibility (see tests/db/document-access.test.mjs). On a
+// Phase 5B database (cx_5b*) a Recruiter reads only documents of candidates/applications assigned to
+// them; every other 5A expectation is unchanged.
+const IS_5B = DB.startsWith("cx_5b");
 const t = (name, fn) => test(name, { skip: !enabled && "set DB_TEST=1 with a local test database" }, fn);
 
 const ID = (n) => `00000000-0000-4000-8000-${n}`;
@@ -135,7 +139,7 @@ t("anon: private Storage objects are invisible and cannot be written", () => {
 t("anon: cannot call the intake RPCs or helper functions", () => {
   denied(run(P.anon, "select * from submit_public_application('JOB-0001','x','x@x.invalid','1');"));
   denied(run(P.anon, "select check_public_intake_rate_limit('k', 60, 5);"));
-  if (DB === "cx_after") denied(run(P.anon, "select is_admin_tier();"));
+  if (DB !== "cx_before") denied(run(P.anon, "select is_admin_tier();"));
 });
 
 // ------------------------------------------------------------------------------------------
@@ -158,10 +162,14 @@ for (const [who, expected] of [["SA", 1], ["AM", 1], ["REC1", 1], ["REC2", 1], [
     assert.equal(okCount(P[who], "select count(*) from candidate_notes;"), expected);
   });
 }
-for (const [who, expected] of [["SA", 3], ["AM", 3], ["REC1", 3], ["REC2", 3], ["VIEW", 0]]) {
-  t(`${who}: candidate document metadata ${expected ? "readable" : "not readable (Viewer)"}`, () => {
-    assert.equal(okCount(P[who], "select count(*) from candidate_documents;"), expected);
-    assert.equal(okCount(P[who], "select count(*) from application_documents;"), expected ? 2 : 0);
+// [who, documents visible, application links visible] on the base fixtures.
+const DOC_EXPECT = IS_5B
+  ? [["SA", 3, 2], ["AM", 3, 2], ["REC1", 2, 1], ["REC2", 1, 1], ["VIEW", 0, 0]]
+  : [["SA", 3, 2], ["AM", 3, 2], ["REC1", 3, 2], ["REC2", 3, 2], ["VIEW", 0, 0]];
+for (const [who, docs, links] of DOC_EXPECT) {
+  t(`${who}: candidate document metadata ${docs ? "readable" : "not readable (Viewer)"}`, () => {
+    assert.equal(okCount(P[who], "select count(*) from candidate_documents;"), docs);
+    assert.equal(okCount(P[who], "select count(*) from application_documents;"), links);
   });
 }
 for (const [who, expected] of [["SA", 1], ["AM", 1], ["REC1", 0], ["VIEW", 0]]) {
@@ -300,7 +308,7 @@ for (const who of ["SA", "AM", "REC1"]) {
     assert.equal(okCount(P[who], "with d as (delete from storage.objects where bucket_id='candidate-documents' returning 1) select count(*) from d;"), 0, "delete");
   });
 }
-for (const [who, expected] of [["SA", 3], ["AM", 3], ["REC1", 3], ["REC2", 3], ["VIEW", 0], ["INV", 0], ["DIS", 0], ["anon", 0]]) {
+for (const [who, expected] of [["SA", 3], ["AM", 3], ["REC1", IS_5B ? 2 : 3], ["REC2", IS_5B ? 1 : 3], ["VIEW", 0], ["INV", 0], ["DIS", 0], ["anon", 0]]) {
   t(`authorised CV access preserved: ${who} reads ${expected} object(s) (signed-URL path needs SELECT)`, () => {
     const principal = who === "anon" ? P.anon : P[who];
     assert.equal(okCount(principal, "select count(*) from storage.objects where bucket_id='candidate-documents';"), expected);

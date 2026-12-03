@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CandidateDetailView } from "@/components/admin/candidates/detail/CandidateDetailView";
-import { getCandidateForDetail, getOwnerOptions } from "@/lib/candidates/queries";
+import { getAssignableOwnerOptions, getCandidateForDetail } from "@/lib/candidates/queries";
 
 export default async function CandidateDetailPage({
   params,
@@ -9,7 +9,7 @@ export default async function CandidateDetailPage({
 
   const [detail, ownerOptions] = await Promise.all([
     getCandidateForDetail(id),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
   ]);
 
   if (!detail) {

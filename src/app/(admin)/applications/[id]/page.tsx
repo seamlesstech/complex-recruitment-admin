@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ApplicationDetailView } from "@/components/admin/applications/detail/ApplicationDetailView";
 import { getApplicationForDetail } from "@/lib/applications/queries";
-import { getOwnerOptions } from "@/lib/lookups/queries";
+import { getAssignableOwnerOptions } from "@/lib/lookups/queries";
 
 export default async function ApplicationDetailPage({
   params,
@@ -10,7 +10,7 @@ export default async function ApplicationDetailPage({
 
   const [detail, ownerOptions] = await Promise.all([
     getApplicationForDetail(id),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
   ]);
 
   if (!detail) {

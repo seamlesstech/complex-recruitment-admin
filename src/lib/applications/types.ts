@@ -1,5 +1,6 @@
 import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/mock/detail-shared";
 import type { Application, CandidateApplication } from "@/lib/mock/types";
+import type { DocumentsAccess } from "@/lib/documents/access-state";
 
 export type { OptionItem } from "@/lib/candidates/types";
 
@@ -36,6 +37,8 @@ export interface ApplicationDetailData {
   candidate: ApplicationCandidate;
   vacancy: ApplicationVacancy;
   documents: DocumentRecord[];
+  /** How much of the document history this user may be shown (presentation only; RLS decides). */
+  documentsAccess: DocumentsAccess;
   notes: NoteRecord[];
   activity: ActivityItem[];
 }
