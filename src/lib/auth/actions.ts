@@ -91,11 +91,20 @@ export async function changePasswordAction(
 
   const supabase = await createClient();
 
-  const { error: reauthError } = await supabase.auth.signInWithPassword({
-    email: profile.email,
+  // Phase 5C: the address used to re-authenticate comes from the Auth server's own record of this user
+  // (never from the display email in the token claims, which can be absent or stale after an email
+  // change), and must belong to the same user id as the active profile.
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const authEmail = userData?.user?.id === profile.id ? userData.user.email : undefined;
+  if (userError || !authEmail) {
+    return { ok: false, error: "We couldn't confirm your account. Please sign in again." };
+  }
+
+  const { data: reauthData, error: reauthError } = await supabase.auth.signInWithPassword({
+    email: authEmail,
     password: currentPassword,
   });
-  if (reauthError) {
+  if (reauthError || reauthData.user?.id !== profile.id) {
     return { ok: false, error: "Your current password is incorrect." };
   }
 

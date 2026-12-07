@@ -1,16 +1,25 @@
 import Link from "next/link";
 import { StaffRequestDetailView } from "@/components/admin/staff-requests/detail/StaffRequestDetailView";
 import { getStaffRequestForDetail } from "@/lib/staff-requests/queries";
-import { getOwnerOptions } from "@/lib/lookups/queries";
+import { getAssignableOwnerOptions } from "@/lib/lookups/queries";
+import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
+import { isViewerSession } from "@/lib/auth/viewer-access";
 
 export default async function StaffRequestDetailPage({
   params,
 }: PageProps<"/staff-requests/[id]">) {
   const { id } = await params;
 
+  // Phase 5C: a Viewer never reaches the staff request queries (contacts, requirements, notes).
+  if (await isViewerSession()) {
+    return (
+      <RestrictedDetail subject="A staff request record" backHref="/staff-requests" backLabel="Back to staff requests" />
+    );
+  }
+
   const [detail, ownerOptions] = await Promise.all([
     getStaffRequestForDetail(id),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
   ]);
 
   if (!detail) {

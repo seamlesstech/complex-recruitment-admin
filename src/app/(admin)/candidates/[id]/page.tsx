@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { CandidateDetailView } from "@/components/admin/candidates/detail/CandidateDetailView";
 import { getAssignableOwnerOptions, getCandidateForDetail } from "@/lib/candidates/queries";
+import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
+import { isViewerSession } from "@/lib/auth/viewer-access";
 
 export default async function CandidateDetailPage({
   params,
 }: PageProps<"/candidates/[id]">) {
   const { id } = await params;
+
+  // Phase 5C: a Viewer never reaches the record queries: nothing personal is fetched or rendered.
+  if (await isViewerSession()) {
+    return <RestrictedDetail subject="A candidate record" backHref="/candidates" backLabel="Back to candidates" />;
+  }
 
   const [detail, ownerOptions] = await Promise.all([
     getCandidateForDetail(id),

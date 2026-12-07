@@ -13,12 +13,14 @@ import {
 } from "@/lib/documents/access-state";
 import { candidateDocumentContext } from "@/lib/documents/context-labels";
 import { resolveCurrentProfile } from "@/lib/auth/profile";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { availabilityFromDb, availabilityToDb } from "./enums";
 import type { CandidateDetailData, CreateCandidateResult } from "./types";
 import { interpretCandidateUpdate } from "./update-result";
 
-export { getAssignableOwnerOptions, getOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
+export { getAssignableOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
 
 /**
  * Same reusable pattern established in src/lib/jobs/queries.ts:
@@ -27,7 +29,7 @@ export { getAssignableOwnerOptions, getOwnerOptions, getSectorOptions } from "@/
  *   - Functions return/accept UI-vocabulary shapes (Candidate, NoteRecord);
  *     the DB-enum <-> UI-label conversion is fully contained in ./enums.
  *
- * getSectorOptions()/getOwnerOptions() now live in lib/lookups/queries.ts
+ * getSectorOptions()/getAssignableOwnerOptions() now live in lib/lookups/queries.ts
  * (extracted when Applications became the third domain needing them) and
  * are re-exported above so existing import sites are unchanged.
  */
@@ -112,6 +114,7 @@ function mapListRowToCandidate(row: CandidateListRow): Candidate {
  * must never show them regardless of role.
  */
 export async function getCandidates(): Promise<Candidate[]> {
+  if (await isViewerSession()) return getCandidatesForViewer();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -129,9 +132,47 @@ export async function getCandidates(): Promise<Candidate[]> {
   return (data as unknown as CandidateListRow[]).map(mapListRowToCandidate);
 }
 
+/**
+ * Phase 5C: what a Viewer may see of a candidate. The database gives a Viewer no access to the candidates
+ * table; the allow-listed view `viewer_candidates` carries the reference, sector, availability, whether the
+ * record is assigned (not to whom), dates, source and an application count, and no name, email, phone or
+ * location. The reference stands in for the name. There is no fallback to the base table: if the view is
+ * missing the Viewer sees an empty list.
+ */
+async function getCandidatesForViewer(): Promise<Candidate[]> {
+  const supabase = await createClient();
+  const result = await supabase
+    .from("viewer_candidates")
+    .select("id, reference, availability, registered_at, last_activity_at, registration_source, assigned, sector_name, application_count")
+    .order("registered_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  return viewerRows(result, "getCandidatesForViewer").map((row) => ({
+    id: row.id as string,
+    reference: row.reference as string,
+    name: row.reference as string,
+    email: "",
+    phone: "",
+    location: "",
+    sector: row.sector_name ?? "—",
+    owner: viewerOwner(row.assigned),
+    availability: availabilityFromDb[row.availability as Database["public"]["Enums"]["candidate_availability"]],
+    applicationCount: row.application_count ?? 0,
+    lastActivityAt: formatLastActivity(row.last_activity_at),
+    registeredAt: row.registered_at as string,
+    source: row.registration_source ?? "Not recorded",
+  }));
+}
+
 /** Cheap count-only query for the Dashboard's "Registered candidates" metric. */
 export async function getCandidateCount(): Promise<number> {
   const supabase = await createClient();
+  if (await isViewerSession()) {
+    return viewerCount(
+      await supabase.from("viewer_candidates").select("id", { count: "exact", head: true }),
+      "getCandidateCount (viewer)",
+    );
+  }
   const { count, error } = await supabase
     .from("candidates")
     .select("id", { count: "exact", head: true })
@@ -151,6 +192,15 @@ export async function getCandidatesRegisteredThisMonthCount(): Promise<number> {
   monthStart.setHours(0, 0, 0, 0);
 
   const supabase = await createClient();
+  if (await isViewerSession()) {
+    return viewerCount(
+      await supabase
+        .from("viewer_candidates")
+        .select("id", { count: "exact", head: true })
+        .gte("registered_at", monthStart.toISOString()),
+      "getCandidatesRegisteredThisMonthCount (viewer)",
+    );
+  }
   const { count, error } = await supabase
     .from("candidates")
     .select("id", { count: "exact", head: true })
@@ -431,7 +481,10 @@ export async function addCandidateNote(
     .single();
 
   if (error) {
-    console.error("addCandidateNote failed:", error);
+    console.error("addCandidateNote failed:", error.code);
+    if (error.code === "42501") {
+      return { ok: false, error: "You can only add notes to candidates you own or that are unassigned." };
+    }
     return { ok: false, error: "Could not save the note. Please try again." };
   }
 
@@ -463,11 +516,9 @@ export interface CreateCandidateInput {
  * already implemented in the database) will be the real creation path once
  * the public website and Applications are wired up.
  *
- * Unlike jobs/employers, `candidates` has no `created_by` column in the
- * approved schema (a candidate isn't "authored" by staff the way an
- * internal record is) — so, unlike createJob(), this takes no caller-id
- * parameter; the Server Action wrapper still re-verifies the caller via
- * requireActiveProfile() before calling this.
+ * Phase 5C: staff-created candidates carry `created_by`, stamped by the database from the session (never
+ * from this payload), so this takes no caller-id parameter; candidates created by the public website keep
+ * it null. The Server Action wrapper still re-verifies the caller via requireActiveProfile().
  */
 export async function createCandidate(
   input: CreateCandidateInput,

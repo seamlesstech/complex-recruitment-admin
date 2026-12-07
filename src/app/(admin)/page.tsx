@@ -34,13 +34,15 @@ export default async function DashboardPage() {
             today.
           </p>
         </div>
-        <Link
-          href="/jobs/new"
-          className="flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-complex-red px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
-        >
-          <Plus size={16} strokeWidth={2.25} />
-          Create job
-        </Link>
+        {profile.role !== "viewer" && (
+          <Link
+            href="/jobs/new"
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-complex-red px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+          >
+            <Plus size={16} strokeWidth={2.25} />
+            Create job
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

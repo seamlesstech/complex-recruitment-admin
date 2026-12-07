@@ -1,4 +1,7 @@
 import "server-only";
+import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ActivityItem, NoteRecord } from "@/lib/mock/detail-shared";
@@ -107,6 +110,7 @@ function mapRowToEnquiry(row: ListRowShape): Enquiry {
  * the other domains.
  */
 export async function getEnquiries(): Promise<Enquiry[]> {
+  if (await isViewerSession()) return getEnquiriesForViewer();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -124,9 +128,46 @@ export async function getEnquiries(): Promise<Enquiry[]> {
   return data.map(mapRowToEnquiry);
 }
 
+/**
+ * Phase 5C: what a Viewer may see of an enquiry. `viewer_enquiries` carries the reference, type, status,
+ * source, received date and whether it is assigned (not to whom), and no contact, subject, company text or
+ * message. The reference stands in for the contact name. No fallback to the base table.
+ */
+async function getEnquiriesForViewer(): Promise<Enquiry[]> {
+  const supabase = await createClient();
+  const result = await supabase
+    .from("viewer_enquiries")
+    .select("id, reference, type, status, source, received_at, assigned")
+    .order("received_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  return viewerRows(result, "getEnquiriesForViewer").map((row) => ({
+    id: row.id as string,
+    reference: row.reference as string,
+    contactName: `Enquiry ${row.reference}`,
+    company: null,
+    email: "",
+    phone: "",
+    type: enquiryTypeFromDb[row.type as keyof typeof enquiryTypeFromDb],
+    subject: "Details restricted for your role",
+    message: "",
+    source: row.source ?? "Not recorded",
+    owner: viewerOwner(row.assigned),
+    status: enquiryStatusFromDb[row.status as keyof typeof enquiryStatusFromDb],
+    receivedAt: formatDateTime(row.received_at as string),
+    unread: false,
+  }));
+}
+
 /** Dashboard attention: non-archived Enquiries still at status = new. */
 export async function getNewEnquiryCount(): Promise<number> {
   const supabase = await createClient();
+  if (await isViewerSession()) {
+    return viewerCount(
+      await supabase.from("viewer_enquiries").select("id", { count: "exact", head: true }).eq("status", "new"),
+      "getNewEnquiryCount (viewer)",
+    );
+  }
   const { count, error } = await supabase
     .from("enquiries")
     .select("id", { count: "exact", head: true })
@@ -309,7 +350,9 @@ export async function updateEnquiryStatusAndOwner(
   const { data, error } = await query.is("archived_at", null).select("id");
 
   if (error) {
-    console.error("updateEnquiryStatusAndOwner failed:", error);
+    console.error("updateEnquiryStatusAndOwner failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "The selected owner could not be found." };
     }
@@ -317,7 +360,10 @@ export async function updateEnquiryStatusAndOwner(
       return { ok: false, error: "That status change isn't allowed for this enquiry." };
     }
     if (error.code === PG_INSUFFICIENT_PRIVILEGE) {
-      return { ok: false, error: "You don't have permission to update this enquiry." };
+      return {
+        ok: false,
+        error: "You can claim an unassigned enquiry or release your own, but not take another recruiter's or assign one to someone else.",
+      };
     }
     return { ok: false, error: "Could not save changes. Please try again." };
   }
@@ -355,7 +401,7 @@ export async function addEnquiryNote(
   if (error) {
     console.error("addEnquiryNote failed:", error);
     if (error.code === PG_INSUFFICIENT_PRIVILEGE) {
-      return { ok: false, error: "You don't have permission to add notes." };
+      return { ok: false, error: "You can only add notes to enquiries you own or that are unassigned." };
     }
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "This enquiry no longer exists." };

@@ -26,26 +26,13 @@ export async function getSectorOptions(): Promise<OptionItem[]> {
   return data;
 }
 
-export async function getOwnerOptions(): Promise<OptionItem[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, display_name")
-    .eq("status", "active")
-    .order("display_name");
-
-  if (error) {
-    console.error("getOwnerOptions failed:", error);
-    throw new Error("Could not load team members.");
-  }
-  return data.map((row) => ({ id: row.id, name: row.display_name }));
-}
-
 /**
- * Phase 5B: who a candidate or application may be assigned to. The database refuses any other
- * assignee (see the ownership guards in 20261202130000_candidate_document_access_control.sql), so
- * these two selectors offer only ACTIVE Super Admins, Admin/Managers and Recruiters, never a Viewer.
- * The other modules keep getOwnerOptions() until the wider assignment audit (Phase 5C).
+ * Who a record may be assigned to, in EVERY operational module (jobs, candidates, applications, staff
+ * requests, enquiries). The database refuses any other assignee (ownership guards in
+ * 20261202130000_candidate_document_access_control.sql, extended to jobs, staff requests and enquiries in
+ * 20261203120000_staff_security_ownership_and_viewer_privacy.sql), so every owner selector and owner filter
+ * offers only ACTIVE Super Admins, Admin/Managers and Recruiters, never a Viewer, Invited or Disabled member.
+ * There is deliberately no unrestricted "all active members" selector.
  */
 export const ASSIGNABLE_ROLES = ["super_admin", "admin_manager", "recruiter"] as const;
 

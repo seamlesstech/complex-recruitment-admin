@@ -454,6 +454,7 @@ export type Database = {
           archived_at: string | null
           availability: Database["public"]["Enums"]["candidate_availability"]
           created_at: string
+          created_by: string | null
           email: string | null
           email_normalized: string | null
           full_name: string
@@ -472,6 +473,7 @@ export type Database = {
           archived_at?: string | null
           availability?: Database["public"]["Enums"]["candidate_availability"]
           created_at?: string
+          created_by?: string | null
           email?: string | null
           email_normalized?: string | null
           full_name: string
@@ -490,6 +492,7 @@ export type Database = {
           archived_at?: string | null
           availability?: Database["public"]["Enums"]["candidate_availability"]
           created_at?: string
+          created_by?: string | null
           email?: string | null
           email_normalized?: string | null
           full_name?: string
@@ -505,6 +508,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "candidates_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "candidates_owner_id_fkey"
             columns: ["owner_id"]
@@ -1424,6 +1434,85 @@ export type Database = {
         }
         Relationships: []
       }
+      viewer_applications: {
+        Row: {
+          assigned: boolean | null
+          employer_name: string | null
+          id: string | null
+          job_reference: string | null
+          job_title: string | null
+          reference: string | null
+          sector_name: string | null
+          source: string | null
+          status: Database["public"]["Enums"]["application_status"] | null
+          submitted_at: string | null
+        }
+        Relationships: []
+      }
+      viewer_candidates: {
+        Row: {
+          application_count: number | null
+          assigned: boolean | null
+          availability: Database["public"]["Enums"]["candidate_availability"] | null
+          id: string | null
+          last_activity_at: string | null
+          reference: string | null
+          registered_at: string | null
+          registration_source: string | null
+          sector_name: string | null
+        }
+        Relationships: []
+      }
+      viewer_enquiries: {
+        Row: {
+          assigned: boolean | null
+          id: string | null
+          received_at: string | null
+          reference: string | null
+          source: string | null
+          status: Database["public"]["Enums"]["enquiry_status"] | null
+          type: Database["public"]["Enums"]["enquiry_type"] | null
+        }
+        Relationships: []
+      }
+      viewer_jobs: {
+        Row: {
+          application_count: number | null
+          assigned: boolean | null
+          closing_date: string | null
+          created_at: string | null
+          employer_name: string | null
+          employment_type: Database["public"]["Enums"]["employment_type"] | null
+          id: string | null
+          publish_on_website: boolean | null
+          reference: string | null
+          sector_name: string | null
+          status: Database["public"]["Enums"]["job_status"] | null
+          title: string | null
+          vacancies_count: number | null
+          workplace_type: Database["public"]["Enums"]["workplace_type"] | null
+        }
+        Relationships: []
+      }
+      viewer_staff_requests: {
+        Row: {
+          assigned: boolean | null
+          employer_name: string | null
+          employment_type: Database["public"]["Enums"]["employment_type"] | null
+          id: string | null
+          needed_by: string | null
+          quantity_filled: number | null
+          quantity_required: number | null
+          reference: string | null
+          sector_name: string | null
+          source: string | null
+          status: Database["public"]["Enums"]["staff_request_status"] | null
+          submitted_at: string | null
+          urgency: Database["public"]["Enums"]["staff_request_urgency"] | null
+          work_pattern: Database["public"]["Enums"]["work_pattern"] | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       attach_public_application_cv: {
@@ -1506,6 +1595,27 @@ export type Database = {
           candidate_created: boolean
           candidate_id: string
           candidate_reference: string
+        }[]
+      }
+      team_directory: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          avatar_url: string | null
+          display_name: string
+          email: string | null
+          id: string
+          initials: string | null
+          invited_at: string | null
+          joined_at: string | null
+          role: Database["public"]["Enums"]["profile_role"]
+          status: Database["public"]["Enums"]["profile_status"]
+        }[]
+      }
+      team_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active_members: number
+          role: Database["public"]["Enums"]["profile_role"]
         }[]
       }
     }

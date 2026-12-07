@@ -1,6 +1,9 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
+import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import type { JobDraft } from "@/lib/mock/job-editor";
 import type { Job, JobStatus } from "@/lib/mock/types";
 import {
@@ -24,7 +27,7 @@ import type {
   OptionItem,
 } from "./types";
 
-export { getOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
+export { getAssignableOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
 
 /**
  * The reusable Supabase operational-data pattern this module establishes
@@ -115,6 +118,7 @@ function mapListRowToJob(row: JobListRow): Job {
  * volume is small; move to server-side filtering when scale warrants it.
  */
 export async function getJobs(): Promise<Job[]> {
+  if (await isViewerSession()) return getJobsForViewer();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -130,6 +134,39 @@ export async function getJobs(): Promise<Job[]> {
   }
 
   return (data as unknown as JobListRow[]).map(mapListRowToJob);
+}
+
+/**
+ * Phase 5C: what a Viewer may see of a vacancy. `viewer_jobs` carries the reference, title, status,
+ * publication flag, dates, counts, employer and sector names and whether it is assigned (not to whom);
+ * no description, requirements, pay, location, instructions or owner identity. The application count is
+ * computed in the view (a Viewer cannot read applications). No fallback to the base table.
+ */
+async function getJobsForViewer(): Promise<Job[]> {
+  const supabase = await createClient();
+  const result = await supabase
+    .from("viewer_jobs")
+    .select("id, reference, title, status, closing_date, created_at, assigned, employer_name, sector_name, application_count")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  return viewerRows(result, "getJobsForViewer").map((row) => {
+    const status = row.status as Database["public"]["Enums"]["job_status"];
+    return {
+      id: row.id as string,
+      reference: row.reference as string,
+      title: row.title as string,
+      client: row.employer_name ?? "—",
+      sector: row.sector_name ?? "—",
+      location: "",
+      owner: viewerOwner(row.assigned),
+      applicationsCount: row.application_count ?? 0,
+      status: jobStatusFromDb[status],
+      closingDate: formatClosingDateDisplay(row.closing_date),
+      closingSoon: status === "open" && isClosingSoon(row.closing_date),
+      createdAt: row.created_at as string,
+    };
+  });
 }
 
 function localIsoDate(date: Date): string {
@@ -154,6 +191,27 @@ export async function getOpenJobsSummary(): Promise<{
   today.setHours(0, 0, 0, 0);
   const windowEnd = new Date(today);
   windowEnd.setDate(windowEnd.getDate() + CLOSING_SOON_WINDOW_DAYS);
+
+  if (await isViewerSession()) {
+    const [openResult, closingResult] = await Promise.all([
+      supabase.from("viewer_jobs").select("id", { count: "exact", head: true }).eq("status", "open"),
+      supabase
+        .from("viewer_jobs")
+        .select("id, title, employer_name")
+        .eq("status", "open")
+        .gte("closing_date", localIsoDate(today))
+        .lte("closing_date", localIsoDate(windowEnd))
+        .order("closing_date", { ascending: true }),
+    ]);
+    return {
+      openCount: viewerCount(openResult, "getOpenJobsSummary (viewer)"),
+      closingSoon: viewerRows(closingResult, "getOpenJobsSummary (viewer)").map((row) => ({
+        id: row.id as string,
+        title: row.title as string,
+        employer: row.employer_name ?? "—",
+      })),
+    };
+  }
 
   const [openResult, closingResult] = await Promise.all([
     supabase
@@ -353,7 +411,13 @@ export async function createJob(
     .single();
 
   if (error) {
-    console.error("createJob failed:", error);
+    console.error("createJob failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
+    if (error.code === "42501") {
+      // A Recruiter may leave a new vacancy unassigned or assign it to themselves only.
+      return { ok: false, error: "You can leave a new vacancy unassigned or assign it to yourself only." };
+    }
     return { ok: false, error: "Could not create the job. Please try again." };
   }
 
@@ -375,7 +439,14 @@ export async function updateJob(
     .single();
 
   if (error) {
-    console.error("updateJob failed:", error);
+    console.error("updateJob failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
+    // PGRST116: no row matched. The vacancy was filtered out by row-level security (another Recruiter's
+    // vacancy, or one that was archived) so nothing was saved, and the user must not be told otherwise.
+    if (error.code === "PGRST116" || error.code === "42501") {
+      return { ok: false, error: "You can only change vacancies you own or that are unassigned. This one wasn't saved." };
+    }
     return { ok: false, error: "Could not save changes. Please try again." };
   }
 
@@ -409,12 +480,14 @@ export async function closeJob(id: string): Promise<JobLifecycleResult> {
     .maybeSingle();
 
   if (error) {
-    console.error("closeJob failed:", error);
+    console.error("closeJob failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
     return { ok: false, error: "Could not close this job. Please try again." };
   }
 
   if (!data) {
-    return { ok: false, error: "This job is no longer open, so it can't be closed." };
+    return { ok: false, error: "This job is no longer open, or you don't have permission to close it." };
   }
 
   return { ok: true };
@@ -445,12 +518,14 @@ export async function reopenJob(id: string): Promise<JobLifecycleResult> {
     .maybeSingle();
 
   if (error) {
-    console.error("reopenJob failed:", error);
+    console.error("reopenJob failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
     return { ok: false, error: "Could not reopen this job. Please try again." };
   }
 
   if (!data) {
-    return { ok: false, error: "This job is no longer closed, so it can't be reopened." };
+    return { ok: false, error: "This job is no longer closed, or you don't have permission to reopen it." };
   }
 
   return { ok: true };
@@ -478,7 +553,7 @@ export async function createEmployer(
     .single();
 
   if (error) {
-    console.error("createEmployer failed:", error);
+    console.error("createEmployer failed:", error.code);
     return { ok: false, error: "Could not create the employer. Please try again." };
   }
 

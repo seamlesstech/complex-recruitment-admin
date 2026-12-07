@@ -1,11 +1,13 @@
-import { getJobs, getOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
+import { getJobs, getAssignableOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
 import { JobsPageClient } from "@/components/admin/jobs/JobsPageClient";
+import { isViewerSession } from "@/lib/auth/viewer-access";
 
 export default async function JobsPage() {
-  const [jobs, sectorOptions, ownerOptions] = await Promise.all([
+  const [jobs, sectorOptions, ownerOptions, viewer] = await Promise.all([
     getJobs(),
     getSectorOptions(),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
+    isViewerSession(),
   ]);
 
   return (
@@ -13,6 +15,7 @@ export default async function JobsPage() {
       jobs={jobs}
       sectorOptions={sectorOptions}
       ownerOptions={ownerOptions}
+      canCreate={!viewer}
     />
   );
 }

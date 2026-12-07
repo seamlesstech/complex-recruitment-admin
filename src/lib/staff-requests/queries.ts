@@ -1,4 +1,7 @@
 import "server-only";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
+import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ActivityItem, NoteRecord } from "@/lib/mock/detail-shared";
@@ -101,6 +104,7 @@ function mapRowToStaffRequest(row: ListRowShape): StaffRequest {
  * this result — the same accepted MVP trade-off as the other domains.
  */
 export async function getStaffRequests(): Promise<StaffRequest[]> {
+  if (await isViewerSession()) return getStaffRequestsForViewer();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -118,8 +122,43 @@ export async function getStaffRequests(): Promise<StaffRequest[]> {
   return data.map(mapRowToStaffRequest);
 }
 
+const VIEWER_RESTRICTED_TEXT = "Details restricted for your role";
+
+/**
+ * Phase 5C: what a Viewer may see of a staff request. `viewer_staff_requests` carries the reference, status,
+ * urgency, quantities, dates, employment type, work pattern, source, employer and sector names and whether
+ * it is assigned (not to whom). No contact, requirement title or description, location, pay, duration or
+ * owner identity. No fallback to the base table.
+ */
+async function getStaffRequestsForViewer(limit?: number): Promise<StaffRequest[]> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("viewer_staff_requests")
+    .select("id, reference, status, urgency, quantity_required, quantity_filled, submitted_at, needed_by, assigned, employer_name, sector_name")
+    .order("submitted_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (limit !== undefined) query = query.limit(limit);
+
+  return viewerRows(await query, "getStaffRequestsForViewer").map((row) => ({
+    id: row.id as string,
+    reference: row.reference as string,
+    client: row.employer_name ?? "—",
+    requirementTitle: VIEWER_RESTRICTED_TEXT,
+    quantityRequired: row.quantity_required ?? 0,
+    quantityFilled: row.quantity_filled ?? 0,
+    sector: row.sector_name ?? "—",
+    location: "—",
+    neededBy: row.needed_by ? formatShortDate(row.needed_by) : null,
+    urgency: staffRequestUrgencyFromDb[row.urgency as Database["public"]["Enums"]["staff_request_urgency"]],
+    owner: viewerOwner(row.assigned),
+    status: staffRequestStatusFromDb[row.status as Database["public"]["Enums"]["staff_request_status"]],
+    submittedAt: formatDateTime(row.submitted_at as string),
+  }));
+}
+
 /** Dashboard "Recent staff requests" — the latest few, in the list-row shape. */
 export async function getRecentStaffRequests(limit = 2): Promise<StaffRequest[]> {
+  if (await isViewerSession()) return getStaffRequestsForViewer(limit);
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -151,6 +190,21 @@ export async function getStaffRequestDashboardCounts(): Promise<{
   activeUnassignedCount: number;
 }> {
   const supabase = await createClient();
+
+  if (await isViewerSession()) {
+    const view = () => supabase.from("viewer_staff_requests").select("id", { count: "exact", head: true });
+    const [newResult, newUnassignedResult, activeUnassignedResult] = await Promise.all([
+      view().eq("status", "new"),
+      view().eq("status", "new").eq("assigned", false),
+      view().in("status", [...ACTIVE_DB_STATUSES]).eq("assigned", false),
+    ]);
+    return {
+      newCount: viewerCount(newResult, "getStaffRequestDashboardCounts (viewer)"),
+      newUnassignedCount: viewerCount(newUnassignedResult, "getStaffRequestDashboardCounts (viewer)"),
+      activeUnassignedCount: viewerCount(activeUnassignedResult, "getStaffRequestDashboardCounts (viewer)"),
+    };
+  }
+
   const base = () =>
     supabase
       .from("staff_requests")
@@ -346,12 +400,17 @@ export async function updateStaffRequestStatusOwnerUrgency(
     .select("id");
 
   if (error) {
-    console.error("updateStaffRequestStatusOwnerUrgency failed:", error);
+    console.error("updateStaffRequestStatusOwnerUrgency failed:", error.code);
+    const rule = assignmentRuleMessage(error);
+    if (rule) return { ok: false, error: rule };
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "The selected recruiter could not be found." };
     }
     if (error.code === PG_INSUFFICIENT_PRIVILEGE) {
-      return { ok: false, error: "You don't have permission to update this staff request." };
+      return {
+        ok: false,
+        error: "You can claim an unassigned staff request or release your own, but not take another recruiter's or assign one to someone else.",
+      };
     }
     return { ok: false, error: "Could not save changes. Please try again." };
   }
@@ -388,7 +447,7 @@ export async function addStaffRequestNote(
   if (error) {
     console.error("addStaffRequestNote failed:", error);
     if (error.code === PG_INSUFFICIENT_PRIVILEGE) {
-      return { ok: false, error: "You don't have permission to add notes." };
+      return { ok: false, error: "You can only add notes to staff requests you own or that are unassigned." };
     }
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "This staff request no longer exists." };

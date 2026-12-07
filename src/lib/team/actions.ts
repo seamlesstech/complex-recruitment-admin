@@ -3,7 +3,6 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createStatelessAuthClient } from "@/lib/supabase/stateless";
 import { ALL_PROFILE_ROLES, type ProfileRole } from "@/lib/auth/roles";
@@ -57,8 +56,10 @@ export async function inviteTeamMemberAction(input: {
   if (!isValidEmail(email)) return { ok: false, error: "Enter a valid email address." };
   if (!ALL_PROFILE_ROLES.includes(role)) return { ok: false, error: "Select a valid role." };
 
-  const supabase = await createClient();
-  const { data: existingProfile } = await supabase
+  // Phase 5C: profiles.email is not readable by any client session, so the duplicate check runs with the
+  // service role. The caller was verified as a Super Admin above and only the status is read back.
+  const admin = createAdminClient();
+  const { data: existingProfile } = await admin
     .from("profiles")
     .select("status")
     .eq("email", email)
@@ -78,7 +79,6 @@ export async function inviteTeamMemberAction(input: {
   }
 
   const baseUrl = await getBaseUrl();
-  const admin = createAdminClient();
 
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { display_name: fullName },

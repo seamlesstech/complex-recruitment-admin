@@ -17,6 +17,8 @@ import {
 } from "@/lib/documents/access-state";
 import { applicationDocumentContext } from "@/lib/documents/context-labels";
 import { resolveCurrentProfile } from "@/lib/auth/profile";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { applicationStatusFromDb, applicationStatusToDb } from "./enums";
 import type {
@@ -69,6 +71,7 @@ const APPLICATIONS_LIST_SELECT = `
  * accepted MVP trade-off as getJobs()/getCandidates().
  */
 export async function getApplications(): Promise<CandidateApplication[]> {
+  if (await isViewerSession()) return getApplicationsForViewer();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -110,9 +113,48 @@ export async function getApplications(): Promise<CandidateApplication[]> {
   return applications;
 }
 
+const VIEWER_APPLICANT_LABEL = "Applicant";
+
+/**
+ * Phase 5C: what a Viewer may see of an application. `viewer_applications` carries the application and
+ * vacancy references, the status, dates, whether it is assigned (not to whom), vacancy title, employer and
+ * sector names, and no candidate or vacancy link, name, message or document. The applicant is shown only as
+ * "Applicant" plus the application's own reference. No fallback to the base table.
+ */
+async function getApplicationsForViewer(): Promise<CandidateApplication[]> {
+  const supabase = await createClient();
+  const result = await supabase
+    .from("viewer_applications")
+    .select("id, reference, status, submitted_at, assigned, job_reference, job_title, employer_name")
+    .order("submitted_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  return viewerRows(result, "getApplicationsForViewer").map((row) => ({
+    id: row.id as string,
+    reference: row.reference as string,
+    candidateId: "",
+    candidateName: `${VIEWER_APPLICANT_LABEL} ${row.reference}`,
+    // The vacancy id is not exposed to a Viewer; its reference is unique and serves as the filter key only.
+    jobId: row.job_reference ?? "",
+    jobReference: row.job_reference ?? "",
+    jobTitle: row.job_title ?? "",
+    client: row.employer_name ?? "—",
+    appliedAt: formatFullDate(row.submitted_at as string),
+    owner: viewerOwner(row.assigned),
+    status: applicationStatusFromDb[row.status as keyof typeof applicationStatusFromDb],
+    unread: false,
+  }));
+}
+
 /** Dashboard "New applications": non-archived Applications still at status = new. */
 export async function getNewApplicationCount(): Promise<number> {
   const supabase = await createClient();
+  if (await isViewerSession()) {
+    return viewerCount(
+      await supabase.from("viewer_applications").select("id", { count: "exact", head: true }).eq("status", "new"),
+      "getNewApplicationCount (viewer)",
+    );
+  }
   const { count, error } = await supabase
     .from("applications")
     .select("id", { count: "exact", head: true })
@@ -129,6 +171,24 @@ export async function getNewApplicationCount(): Promise<number> {
 /** Dashboard "Recent applications" panel — the latest few, in the panel's existing shape. */
 export async function getRecentApplications(limit = 5): Promise<RecentApplication[]> {
   const supabase = await createClient();
+
+  if (await isViewerSession()) {
+    const result = await supabase
+      .from("viewer_applications")
+      .select("id, reference, status, submitted_at, assigned, job_title, sector_name")
+      .order("submitted_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+    return viewerRows(result, "getRecentApplications (viewer)").map((row) => ({
+      id: row.id as string,
+      candidate: `${VIEWER_APPLICANT_LABEL} ${row.reference}`,
+      role: row.job_title ?? "",
+      sector: row.sector_name ?? "—",
+      applied: formatDateTime(row.submitted_at as string),
+      status: applicationStatusFromDb[row.status as keyof typeof applicationStatusFromDb],
+      assignee: viewerOwner(row.assigned),
+    }));
+  }
 
   const { data, error } = await supabase
     .from("applications")
@@ -452,7 +512,7 @@ export async function addApplicationNote(
   if (error) {
     console.error("addApplicationNote failed:", error);
     if (error.code === PG_INSUFFICIENT_PRIVILEGE) {
-      return { ok: false, error: "You don't have permission to add notes." };
+      return { ok: false, error: "You can only add notes to applications you own or that are unassigned." };
     }
     if (error.code === PG_FOREIGN_KEY_VIOLATION) {
       return { ok: false, error: "This application no longer exists." };

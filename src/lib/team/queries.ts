@@ -2,8 +2,11 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 import { getRoleLabel, getStatusLabel } from "@/lib/auth/roles";
+import { resolveCurrentProfile } from "@/lib/auth/profile";
+import { isViewerSession } from "@/lib/auth/viewer-access";
+import { isMissingRelationError } from "@/lib/supabase/missing-relation";
 import type { TeamMember } from "@/lib/mock/types";
-import type { TeamWorkload } from "./types";
+import type { TeamRoleSummary, TeamWorkload } from "./types";
 
 /**
  * Real Team roster + workload. The roster comes straight from
@@ -30,7 +33,7 @@ const EMPTY_WORKLOAD: TeamWorkload = {
 type ProfileRow = {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
   initials: string | null;
   role: Database["public"]["Enums"]["profile_role"];
   status: Database["public"]["Enums"]["profile_status"];
@@ -61,7 +64,7 @@ function mapProfileToTeamMember(row: ProfileRow): TeamMember {
   return {
     id: row.id,
     name: row.display_name,
-    email: row.email,
+    email: row.email ?? "",
     initials: row.initials || initialsFromName(row.display_name),
     role: getRoleLabel(row.role) as TeamMember["role"],
     status: getStatusLabel(row.status) as TeamMember["status"],
@@ -71,20 +74,75 @@ function mapProfileToTeamMember(row: ProfileRow): TeamMember {
   };
 }
 
+/**
+ * Phase 5C: staff sign-in emails are no longer readable from public.profiles by any client; the roster
+ * comes from the team_directory() function, which returns emails only to administrators, Recruiters and
+ * the person themselves, returns only Active members (plus yourself) to Recruiters, and returns only the
+ * caller's own row to a Viewer.
+ *
+ * Deployment safety: until the Phase 5C migration is applied the function does not exist. A Viewer then
+ * gets only their own row (never the whole roster); other roles fall back to the previous direct read,
+ * which on the pre-5C database still has the email column. After the migration the function is always
+ * present, so the fallback is never taken. Any other error is a failure, never a different query.
+ */
 export async function getTeamMembers(): Promise<TeamMember[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, display_name, email, initials, role, status, invited_at, joined_at")
-    .order("display_name", { ascending: true });
-
-  if (error) {
-    console.error("getTeamMembers failed:", error);
+  const { data, error } = await supabase.rpc("team_directory");
+  if (!error) {
+    return (data as ProfileRow[]).map(mapProfileToTeamMember);
+  }
+  if (!isMissingRelationError(error)) {
+    console.error("getTeamMembers failed:", error.code);
     throw new Error("Could not load the team.");
   }
 
-  return (data as ProfileRow[]).map(mapProfileToTeamMember);
+  if (await isViewerSession()) return getOwnRowOnly();
+
+  const fallback = await supabase
+    .from("profiles")
+    .select("id, display_name, email, initials, role, status, invited_at, joined_at")
+    .order("display_name", { ascending: true });
+  if (fallback.error) {
+    console.error("getTeamMembers (fallback) failed:", fallback.error.code);
+    throw new Error("Could not load the team.");
+  }
+  return (fallback.data as ProfileRow[]).map(mapProfileToTeamMember);
+}
+
+/** The caller's own row, without reading the email column (it comes from the verified session). */
+async function getOwnRowOnly(): Promise<TeamMember[]> {
+  const resolution = await resolveCurrentProfile();
+  if (resolution.kind !== "active") return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, display_name, initials, role, status, invited_at, joined_at")
+    .eq("id", resolution.profile.id)
+    .maybeSingle();
+  if (error || !data) {
+    if (error) console.error("getTeamMembers (own row) failed:", error.code);
+    return [];
+  }
+  return [mapProfileToTeamMember({ ...data, email: resolution.profile.email || null })];
+}
+
+/**
+ * Phase 5C: aggregate oversight for a Viewer: how many Active members hold each role, with no names,
+ * emails or individual records. Returns null before the migration (the function does not exist yet).
+ */
+export async function getTeamSummary(): Promise<TeamRoleSummary[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("team_summary");
+  if (error) {
+    if (isMissingRelationError(error)) return null;
+    console.error("getTeamSummary failed:", error.code);
+    throw new Error("Could not load the team summary.");
+  }
+  return (data ?? []).map((row) => ({
+    role: getRoleLabel(row.role) as TeamMember["role"],
+    activeMembers: row.active_members,
+  }));
 }
 
 function tally(rows: { owner_id: string | null }[]): Map<string, number> {
@@ -95,9 +153,17 @@ function tally(rows: { owner_id: string | null }[]): Map<string, number> {
   return counts;
 }
 
+/**
+ * Workload per member. A Viewer gets no per-person workload (Phase 5C: ownership is shown to them only as
+ * assigned / unassigned), so no ownership data is queried for them at all.
+ */
 export async function getTeamWorkloadByMemberId(
   members: TeamMember[],
 ): Promise<Record<string, TeamWorkload>> {
+  if (await isViewerSession()) {
+    return Object.fromEntries(members.map((member) => [member.id, EMPTY_WORKLOAD]));
+  }
+
   const supabase = await createClient();
 
   const [jobs, applications, staffRequests, enquiries] = await Promise.all([
@@ -126,7 +192,6 @@ export async function getTeamWorkloadByMemberId(
       .not("owner_id", "is", null)
       .not("status", "in", "(converted,closed)"),
   ]);
-
   const error = jobs.error ?? applications.error ?? staffRequests.error ?? enquiries.error;
   if (error) {
     console.error("getTeamWorkloadByMemberId failed:", error);

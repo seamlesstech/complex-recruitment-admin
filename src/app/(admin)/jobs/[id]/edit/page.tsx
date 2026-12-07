@@ -1,17 +1,24 @@
 import Link from "next/link";
 import { JobEditor } from "@/components/admin/jobs/editor/JobEditor";
-import { getEmployerOptions, getJobForEditor, getOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
+import { getEmployerOptions, getJobForEditor, getAssignableOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
+import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
+import { isViewerSession } from "@/lib/auth/viewer-access";
 
 export default async function EditJobPage({
   params,
 }: PageProps<"/jobs/[id]/edit">) {
   const { id } = await params;
 
+  // Phase 5C: a Viewer never reaches the vacancy queries (description, pay, contacts, internal fields).
+  if (await isViewerSession()) {
+    return <RestrictedDetail subject="A vacancy record" backHref="/jobs" backLabel="Back to jobs" />;
+  }
+
   const [job, sectorOptions, employerOptions, ownerOptions] = await Promise.all([
     getJobForEditor(id),
     getSectorOptions(),
     getEmployerOptions(),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
   ]);
 
   if (!job) {

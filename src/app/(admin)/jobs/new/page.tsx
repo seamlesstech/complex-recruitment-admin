@@ -1,14 +1,21 @@
 import { requireActiveProfile } from "@/lib/auth/profile";
-import { getEmployerOptions, getOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
+import { getEmployerOptions, getAssignableOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
 import { JobEditor } from "@/components/admin/jobs/editor/JobEditor";
 import { initialJobDraft } from "@/lib/mock/job-editor";
+import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
+import { isViewerSession } from "@/lib/auth/viewer-access";
 
 export default async function NewJobPage() {
+  // Phase 5C: a Viewer cannot create vacancies; nothing is loaded for them.
+  if (await isViewerSession()) {
+    return <RestrictedDetail subject="The vacancy editor" backHref="/jobs" backLabel="Back to jobs" />;
+  }
+
   const [profile, sectorOptions, employerOptions, ownerOptions] = await Promise.all([
     requireActiveProfile(),
     getSectorOptions(),
     getEmployerOptions(),
-    getOwnerOptions(),
+    getAssignableOwnerOptions(),
   ]);
 
   return (

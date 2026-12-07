@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { ProfileRole, ProfileStatus } from "./roles";
+import { emailFromClaims } from "./claims-email";
 
 /**
  * The real authenticated profile — display_name/email/role/initials come
@@ -47,9 +48,14 @@ export const resolveCurrentProfile = cache(
       return { kind: "unauthenticated" };
     }
 
+    // Phase 5C: profiles.email is not readable by any client role (it is the Auth sign-in address). The
+    // verified token claims carry the same address, so it is read from there, which works both before and
+    // after the Phase 5C migration. Display only: see claims-email.ts.
+    const email = emailFromClaims(claimsData?.claims);
+
     const { data: profile, error } = await supabase
       .from("profiles")
-      .select("id, display_name, email, initials, role, status")
+      .select("id, display_name, initials, role, status")
       .eq("id", userId)
       .single();
 
@@ -62,7 +68,7 @@ export const resolveCurrentProfile = cache(
       profile: {
         id: profile.id,
         displayName: profile.display_name,
-        email: profile.email,
+        email,
         initials: profile.initials,
         role: profile.role,
         status: profile.status,

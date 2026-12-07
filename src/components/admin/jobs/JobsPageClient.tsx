@@ -23,6 +23,8 @@ interface JobsPageClientProps {
   jobs: Job[];
   sectorOptions: OptionItem[];
   ownerOptions: OptionItem[];
+  /** False for a Viewer, who cannot create vacancies (the database refuses it as well). */
+  canCreate?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function JobsPageClient({
   jobs,
   sectorOptions,
   ownerOptions,
+  canCreate = true,
 }: JobsPageClientProps) {
   const [statusFilter, setStatusFilter] = useState<JobsStatusFilter>("All");
   const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
@@ -121,13 +124,15 @@ export function JobsPageClient({
             Manage vacancies, ownership and recruitment activity.
           </p>
         </div>
-        <Link
-          href="/jobs/new"
-          className="flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-complex-red px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
-        >
-          <Plus size={16} strokeWidth={2.25} />
-          Create job
-        </Link>
+        {canCreate && (
+          <Link
+            href="/jobs/new"
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-complex-red px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+          >
+            <Plus size={16} strokeWidth={2.25} />
+            Create job
+          </Link>
+        )}
       </div>
 
       <SummaryFilters

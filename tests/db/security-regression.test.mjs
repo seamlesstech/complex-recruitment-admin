@@ -27,8 +27,12 @@ if (enabled && !["127.0.0.1", "localhost", "::1"].includes(HOST)) {
 }
 // Phase 5B narrows Recruiter document visibility (see tests/db/document-access.test.mjs). On a
 // Phase 5B database (cx_5b*) a Recruiter reads only documents of candidates/applications assigned to
-// them; every other 5A expectation is unchanged.
-const IS_5B = DB.startsWith("cx_5b");
+// them; every other 5A expectation is unchanged. Phase 5C (databases cx_5c*) additionally closes the
+// personal-data tables to the Viewer role, makes audit events Super-Admin-only, restricts notes to
+// records the author may manage and removes every direct role/status write; those expectations are
+// parametrised below, everything else in this file runs unchanged on every database.
+const IS_5B = /^cx_5[bc]/.test(DB);
+const IS_5C = DB.startsWith("cx_5c");
 const t = (name, fn) => test(name, { skip: !enabled && "set DB_TEST=1 with a local test database" }, fn);
 
 const ID = (n) => `00000000-0000-4000-8000-${n}`;
@@ -148,17 +152,32 @@ t("anon: cannot call the intake RPCs or helper functions", () => {
 for (const who of ["SA", "AM", "REC1", "REC2", "VIEW"]) {
   t(`${who}: can read candidates, jobs, applications, enquiries, staff requests, employers`, () => {
     for (const [table, expected] of [["candidates", 3], ["jobs", 3], ["applications", 2], ["enquiries", 2], ["staff_requests", 1], ["employers", 1]]) {
-      assert.equal(okCount(P[who], `select count(*) from ${table};`), expected, `${who} ${table}`);
+      // Phase 5C: a Viewer reads no operational base table at all (personal and internal free text live
+      // there); the same oversight is preserved through the allow-listed viewer_* views, checked below.
+      const viewerBase = IS_5C && who === "VIEW";
+      assert.equal(okCount(P[who], `select count(*) from ${table};`), viewerBase ? 0 : expected, `${who} ${table}`);
+      if (viewerBase && table !== "employers") {
+        assert.equal(okCount(P[who], `select count(*) from viewer_${table};`), expected, `${who} viewer_${table}`);
+      }
     }
   });
 }
 for (const who of ["SA", "AM", "REC1", "REC2", "VIEW"]) {
-  t(`${who}: sees the whole team roster (needed by owner pickers and the Team page)`, () => {
-    assert.equal(okCount(P[who], "select count(*) from profiles;"), 7);
+  // Phase 5C: a Viewer has no owner picker and sees only their own profile; the Team page shows them their
+  // own row plus team_summary() totals. Every other role still sees the whole roster.
+  const ownOnly = IS_5C && who === "VIEW";
+  t(`${who}: ${ownOnly ? "sees only their own profile (Phase 5C) and the per-role totals" : "sees the whole team roster (needed by owner pickers and the Team page)"}`, () => {
+    assert.equal(okCount(P[who], "select count(*) from profiles;"), ownOnly ? 1 : 7);
+    if (ownOnly) {
+      assert.equal(okCount(P[who], `select count(*) from profiles where id = '${P[who].uid}';`), 1);
+      assert.equal(okCount(P[who], "select coalesce(sum(active_members), 0) from team_summary();"), okCount(P.SA, "select count(*) from profiles where status = 'active';"));
+    }
   });
 }
-for (const [who, expected] of [["SA", 1], ["AM", 1], ["REC1", 1], ["REC2", 1], ["VIEW", 0]]) {
-  t(`${who}: internal notes ${expected ? "readable" : "not readable (Viewer)"}`, () => {
+// Phase 5C: the only fixture note is on c01, assigned to REC1, so REC2 (neither assigned nor an eligible
+// unassigned record) no longer reads it; administrators and the assigned Recruiter still do.
+for (const [who, expected] of [["SA", 1], ["AM", 1], ["REC1", 1], ["REC2", IS_5C ? 0 : 1], ["VIEW", 0]]) {
+  t(`${who}: internal notes ${expected ? "readable" : who === "VIEW" ? "not readable (Viewer)" : "not readable (not their record, Phase 5C)"}`, () => {
     assert.equal(okCount(P[who], "select count(*) from candidate_notes;"), expected);
   });
 }
@@ -172,8 +191,8 @@ for (const [who, docs, links] of DOC_EXPECT) {
     assert.equal(okCount(P[who], "select count(*) from application_documents;"), links);
   });
 }
-for (const [who, expected] of [["SA", 1], ["AM", 1], ["REC1", 0], ["VIEW", 0]]) {
-  t(`${who}: audit_events ${expected ? "readable (admin tier)" : "denied by RLS"}`, () => {
+for (const [who, expected] of [["SA", 1], ["AM", IS_5C ? 0 : 1], ["REC1", 0], ["VIEW", 0]]) {
+  t(`${who}: audit_events ${expected ? (IS_5C ? "readable (Super Admin only)" : "readable (admin tier)") : "denied by RLS"}`, () => {
     assert.equal(okCount(P[who], "select count(*) from audit_events;"), expected);
   });
 }
@@ -224,7 +243,8 @@ t("Recruiter can create candidates and jobs; triggers still fire without EXECUTE
   assert.equal(touched.rows[0], "t", "set_updated_at trigger must still run");
 });
 t("Recruiter can add notes as themselves, not as someone else; Manager can too", () => {
-  assert.ok(run(P.REC1, `insert into candidate_notes (candidate_id, author_id, body) values ('${C.c2}','${P.REC1.uid}','x');`).ok);
+  // Phase 5C: a Recruiter adds notes only to records they may manage (their own or unassigned): c3 is unassigned.
+  assert.ok(run(P.REC1, `insert into candidate_notes (candidate_id, author_id, body) values ('${IS_5C ? C.c3 : C.c2}','${P.REC1.uid}','x');`).ok);
   assert.ok(run(P.AM, `insert into candidate_notes (candidate_id, author_id, body) values ('${C.c2}','${P.AM.uid}','x');`).ok);
   denied(run(P.REC1, `insert into candidate_notes (candidate_id, author_id, body) values ('${C.c2}','${P.REC2.uid}','x');`));
 });
@@ -247,7 +267,13 @@ t("Role and status changes remain Super-Admin only", () => {
     const r = run(P[who], sql);
     assert.ok(!r.ok && ["P0001", "42501"].includes(r.code), `${who}: ${r.code} ${r.message}`);
   }
-  assert.equal(okCount(P.SA, `with u as (update profiles set role='viewer' where id='${P.REC1.uid}' returning 1) select count(*) from u;`), 1);
+  if (IS_5C) {
+    // Phase 5C: no session, not even a Super Admin's, writes role or status directly any more; account
+    // administration is a trusted server workflow (see tests/db/staff-security.test.mjs).
+    denied(run(P.SA, `update profiles set role='viewer' where id='${P.REC1.uid}';`));
+  } else {
+    assert.equal(okCount(P.SA, `with u as (update profiles set role='viewer' where id='${P.REC1.uid}' returning 1) select count(*) from u;`), 1);
+  }
 });
 t("RLS helper functions are callable by authenticated users", () => {
   assert.equal(run(P.SA, "select is_admin_tier();").rows[0], "t");

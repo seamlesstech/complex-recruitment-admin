@@ -12,7 +12,7 @@ import { TeamTable } from "@/components/admin/team/TeamTable";
 import { InviteTeamMemberModal } from "@/components/admin/team/InviteTeamMemberModal";
 import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
 import type { TeamMember, TeamMemberStatus } from "@/lib/mock/types";
-import type { TeamWorkload } from "@/lib/team/types";
+import type { TeamRoleSummary, TeamWorkload } from "@/lib/team/types";
 
 type TeamStatusFilter = "All" | TeamMemberStatus;
 
@@ -24,11 +24,14 @@ interface TeamPageClientProps {
   teamMembers: TeamMember[];
   /** Real workload per roster entry — see lib/team/queries.ts. */
   workloadByMemberId: Record<string, TeamWorkload>;
+  /** Viewer only (Phase 5C): Active members per role, no individual information. */
+  roleSummary?: TeamRoleSummary[] | null;
 }
 
 export function TeamPageClient({
   teamMembers,
   workloadByMemberId,
+  roleSummary = null,
 }: TeamPageClientProps) {
   const currentUser = useCurrentUser();
   const [statusFilter, setStatusFilter] = useState<TeamStatusFilter>("All");
@@ -111,6 +114,28 @@ export function TeamPageClient({
           </button>
         ) : null}
       </div>
+
+      {roleSummary ? (
+        <section
+          aria-label="Active team members by role"
+          className="flex flex-col gap-3 rounded-lg border border-surface-secondary bg-card px-5 py-4"
+        >
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-sm font-semibold text-fg">Active team members by role</h2>
+            <p className="text-sm text-fg-muted">
+              Your role sees team totals and your own account, not individual colleagues.
+            </p>
+          </div>
+          <dl className="flex flex-wrap gap-x-8 gap-y-2">
+            {roleSummary.map((item) => (
+              <div key={item.role} className="flex items-baseline gap-2">
+                <dt className="text-sm text-fg-muted">{item.role}</dt>
+                <dd className="text-sm font-semibold text-fg">{item.activeMembers}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
 
       <SummaryFilters
         items={summaryItems}

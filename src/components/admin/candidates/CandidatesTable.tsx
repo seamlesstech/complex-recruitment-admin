@@ -79,26 +79,35 @@ export function CandidatesTable({ candidates }: { candidates: Candidate[] }) {
                 </Link>
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <div className="flex flex-col">
-                  <a
-                    href={`mailto:${candidate.email}`}
-                    className={emailLinkClass}
-                  >
-                    {candidate.email}
-                  </a>
-                  <a
-                    href={`tel:${candidate.phone.replace(/\s+/g, "")}`}
-                    className={phoneLinkClass}
-                  >
-                    {candidate.phone}
-                  </a>
-                </div>
+                {/* A Viewer's projection carries no contact details (blank here): show a dash, never an empty link. */}
+                {candidate.email || candidate.phone ? (
+                  <div className="flex flex-col">
+                    {candidate.email ? (
+                      <a
+                        href={`mailto:${candidate.email}`}
+                        className={emailLinkClass}
+                      >
+                        {candidate.email}
+                      </a>
+                    ) : null}
+                    {candidate.phone ? (
+                      <a
+                        href={`tel:${candidate.phone.replace(/\s+/g, "")}`}
+                        className={phoneLinkClass}
+                      >
+                        {candidate.phone}
+                      </a>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className="text-fg-muted">—</span>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap text-fg-muted">
                 {candidate.sector}
               </TableCell>
               <TableCell className="whitespace-nowrap text-fg-muted">
-                {candidate.location}
+                {candidate.location || "—"}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <OwnerDisplay owner={candidate.owner} />
