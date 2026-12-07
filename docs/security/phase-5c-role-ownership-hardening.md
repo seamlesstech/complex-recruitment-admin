@@ -1,7 +1,7 @@
 # Phase 5C — Staff profile security, consistent ownership and role permission hardening
 
 Migration: `supabase/migrations/20261203120000_staff_security_ownership_and_viewer_privacy.sql`
-Status: **reviewed and approved; deployed application-first** (production record: see the follow-up record commit). Before this phase production was at app `c7ad643`, docs `1596ddb`, 29 applied migrations (latest `20261202130000_candidate_document_access_control.sql`); Phases 5A and 5B are applied and verified in production.
+Status: **applied to production on 2026-12-07** (Admin build `3c4d3c4` deployed and verified first, then this migration alone, in one transaction). The record is section 20. Before this phase production was at app `c7ad643`, docs `1596ddb`, 29 applied migrations (latest `20261202130000_candidate_document_access_control.sql`); Phases 5A and 5B are applied and verified in production.
 
 Forward-only. Creates no table, deletes and rewrites no row, modifies none of the 29 applied migrations. The only schema
 addition is a nullable `candidates.created_by`, left `NULL` for every existing row (no fabricated backfill). A `DO $verify$`
@@ -9,7 +9,8 @@ self-check at the end rolls back the whole migration unless the end state is exa
 
 Evidence labels: **[source]** read from code/SQL; **[local]** executed on the local PostgreSQL 17 harness (privileges, RLS, triggers,
 functions, concurrent sessions: **not** GoTrue, PostgREST or Storage); **[build]** type-check, lint and production build;
-**[prod]** verified on production (nothing in this phase is); **[untested]** not tested.
+**[prod]** verified on production (section 20); **[prod-sim]** SQL role simulation on production inside a rolled-back transaction
+(`set local role` + JWT claims; real Postgres, but **not** a real GoTrue/PostgREST session); **[untested]** not tested.
 
 ## 1. How the migration is organised
 
@@ -306,3 +307,73 @@ parameterised the same way. No test was removed or skipped; no 5A or 5B assertio
   sessions, because no local Supabase stack, isolated cloud project or production test account is available.
 * Viewer and Recruiter UI states were **not browser-tested**. They are type-checked, linted, built and covered by static guards.
 * Mock-based pages (Activity, Notifications, Settings notifications) read no database data.
+
+## 20. Production record (2026-12-07)
+
+All times UTC. Supabase project `lumbusvrrdlmfcpmxhye` (PostgreSQL 17.6, Free plan, no backups). Applied through the SQL editor
+(role `postgres`), which runs the submitted text as one transaction. No production account was created or changed, no email was sent,
+no Website form was submitted, no CV link was followed, and the Website repository was not touched.
+
+**Preflight (read-only) [prod].** Catalog fingerprint (14 categories: grants, column privileges, sequences, function EXECUTE, default
+ACLs, policies, views, function definitions, triggers, columns, constraints, indexes, RLS/owners, enums) identical to the local 5B
+database and the recorded post-5B fingerprint. Migration history: 29 rows, version list and the 5B `statements` md5 equal to the
+repository; 5C absent. One active Super Admin; no Viewer. Ownership: 0 ineligible, Viewer-owned or inactive owners; 0
+application/candidate owner conflicts; 0 published jobs without an owner. 5 documents, 5 links, 0 cross-candidate links; bucket
+private, 5 objects, 0 orphans, 0 missing. Profile name/avatar violations 0. Per-table content hashes recorded.
+
+**Application first [prod].** Commit `3c4d3c4` pushed to `main`; Vercel build identified by a 5C-only string in the served bundle
+(12:36). On the **5B** database, with the existing Super Admin session: every Admin list page, `/settings`, `/jobs/new`, one detail
+page per module and all four job editors returned 200 with the correct heading and no error text; the Team list used the 5B fallback
+(the only 4xx in the API log for the hour are four `404 rpc/team_directory` at 12:36–12:37, i.e. the designed fallback before the
+function existed).
+
+**Dry run [prod].** The migration plus a trailer that computes the post-state and then raises (12:42): self-check passed, catalog
+fingerprint equal to the expected 5C fingerprint (computed locally on `cx_5b` + this file), every table's content hash equal to the
+preflight, `created_by` non-null 0, one active Super Admin, 5 Viewer views, 15 note policies; the exception rolled everything back and
+a fresh fingerprint was again the pre-5C one.
+
+**Apply [prod].** One script (sha256 `54f6cff7cca46bebe04c29f4ce11603a07a51776b9602dc21fd8404f69ba3704`, rehearsed as `postgres` on a
+copy of the 5B database first): a pre-guard (history must be exactly the post-5B state), this migration (sha256
+`83345f789f7dbb6ed4877986a392e6b42b66864cc7d53fb9b0520525ef91faf8`), the history row
+`20261203120000 / staff_security_ownership_and_viewer_privacy` with `statements` = the file text, a post-guard (row md5 =
+file md5 `13ce4b4d2950d15f108d83dec91d5047`, 30 rows), and `notify pgrst, 'reload schema'`. Applied 12:45, "Success".
+
+**Verification [prod].**
+
+* Catalog fingerprint: identical to the expected 5C fingerprint in all 14 categories.
+* Data: every table's content hash identical to the preflight (candidates compared without the new column); `created_by` non-null 0;
+  profile role/status counts unchanged; one active Super Admin. History: 30 rows, 5C row md5 equal to the file.
+* Admin, real HTTP with the existing Super Admin session on the **5C** database: the same 17 pages 200 with no error text; Team lists
+  4 members with emails through `team_directory()` (the old direct email read would now be denied); the Settings email (from auth
+  claims) matches the signed-in member's Team row; the Viewer-only role summary is correctly absent; the authorised document route
+  returned `303` to a freshly signed URL for view and download (not followed); unknown and malformed document ids returned 404.
+* Website, real HTTP, no submission: home, vacancies (1 published vacancy, equal to `public_jobs` for `anon`), the vacancy page with
+  its application form and CV file field, Register Interest, Request Staff, CPC enquiry, Contact, Candidates and Employers: all 200.
+* Logs: no Postgres permission error from the Admin app or the Website after the apply (the only ERROR lines are the deliberate
+  dry-run/simulation rollbacks and one mistyped verification query); no 4xx/5xx API response after the apply.
+
+**SQL role simulation on production [prod-sim]** (aggregates only, rolled back by a final `raise`; data hash re-checked afterwards):
+
+| Session | profiles | email column | operational tables | notes | documents | Viewer views | team_directory (emails) | team_summary | own role/status/email write | other profile write |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Super Admin, Active | 4 | denied | all rows | 4 | 5 + 5 links | 0 | 4 (4) | 2 | denied | 0 rows |
+| Recruiter, Active | 4 | denied | all non-archived | 1 (manageable only) | 0 (no assignment with a CV) | 0 | 2 (2) | 2 | denied | 0 rows |
+| Super Admin, Invited | 0 | denied | 0 | 0 | 0 | 0 | 0 | 0 | denied | 0 rows |
+| Manager, Invited | 0 | denied | 0 | 0 | 0 | 0 | 0 | 0 | denied | 0 rows |
+| `anon` | denied | — | denied | — | — | denied | denied | — | — | — |
+
+Trusted server path (no session): demoting, disabling and deleting the last active Super Admin were each refused with
+`last_super_admin_protected` (23514). No Viewer exists in production, so the Viewer path is covered by the local suite
+(`viewer-privacy.test.mjs`) and the same simulation on the local fixture (Viewer: own profile only, every base table 0, views
+populated, `team_directory` own row only).
+
+**Concurrent last-Super-Admin protection [local].** Real concurrent sessions on the harness (two demotions, two disablements, a
+demotion racing a disablement, two committed deletions): one commits, the other is refused with `last_super_admin_protected`, one
+active Super Admin remains; ordinary administration is not blocked. Not repeated on production (it needs two production Super Admins
+to race; none is created).
+
+**Not verified on production:** a real signed-in Recruiter, Manager or Viewer session (no production test accounts); Vercel runtime
+logs (the project is not visible in the available Vercel scope); concurrency on production.
+
+Outside Git, in `~/complex-recruitment-preflight-phase5c/`: pre- and post-5C fingerprints and content hashes, the pre-change
+definitions snapshot, the dry-run and apply scripts. They are evidence, **not** a backup, and must not be replayed.
