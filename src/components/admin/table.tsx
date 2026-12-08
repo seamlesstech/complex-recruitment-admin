@@ -13,7 +13,9 @@ export function Table({
   minWidthClassName?: string;
 }) {
   return (
-    <div className="overflow-x-auto">
+    // `relative` keeps absolutely positioned descendants (e.g. sr-only header labels) inside the scroll
+    // container, so a wide table scrolls within itself instead of widening the whole page.
+    <div className="relative overflow-x-auto">
       <table className={`w-full ${minWidthClassName} border-collapse text-sm`}>
         {children}
       </table>
@@ -52,11 +54,15 @@ export function TableBody({ children }: { children: ReactNode }) {
 export function TableRow({
   children,
   className = "",
+  interactive = true,
   ...props
-}: HTMLAttributes<HTMLTableRowElement>) {
+}: HTMLAttributes<HTMLTableRowElement> & {
+  /** Phase 5D: false for rows that do nothing on click (e.g. a Viewer's lists): no hover highlight. */
+  interactive?: boolean;
+}) {
   return (
     <tr
-      className={`transition-colors duration-150 hover:bg-hover ${className}`}
+      className={`${interactive ? "transition-colors duration-150 hover:bg-hover" : ""} ${className}`}
       {...props}
     >
       {children}

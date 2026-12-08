@@ -1,5 +1,5 @@
 import { DetailCard } from "@/components/admin/detail/DetailCard";
-import type { StaffRequest } from "@/lib/mock/types";
+import type { StaffRequest } from "@/lib/domain/types";
 
 function fulfilmentSummary(filled: number, required: number): string {
   if (filled <= 0) return "No positions have been filled yet.";

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { entityHref, entityTypeLabels } from "@/lib/mock/activity";
-import type { NotificationGroup } from "@/lib/mock/notifications";
-import type { Notification } from "@/lib/mock/types";
+import { entityHref, entityTypeLabels, type NotificationGroup } from "@/lib/activity/presentation";
+import type { Notification } from "@/lib/domain/types";
 
 function NotificationListItem({
   notification,

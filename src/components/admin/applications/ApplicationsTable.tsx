@@ -1,7 +1,9 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/admin/RecordLink";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { canOpenRecordDetail } from "@/lib/permissions/staff";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -14,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/admin/table";
-import type { CandidateApplication } from "@/lib/mock/types";
+import type { CandidateApplication } from "@/lib/domain/types";
 
 /** Elements that should handle their own clicks instead of triggering row navigation. */
 const INTERACTIVE_SELECTOR = "a, button, input, select, textarea";
@@ -25,6 +27,9 @@ export function ApplicationsTable({
   applications: CandidateApplication[];
 }) {
   const router = useRouter();
+  // Phase 5D: a Viewer has no detail pages, so their rows are plain (no link, arrow, hover or pointer).
+  const { role } = useCurrentUser();
+  const linkRows = canOpenRecordDetail(role);
 
   function openApplication(id: string) {
     router.push(`/applications/${id}`);
@@ -51,16 +56,19 @@ export function ApplicationsTable({
           </TableHeaderCell>
           <TableHeaderCell>Owner</TableHeaderCell>
           <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell className="w-8">
-            <span className="sr-only">Open</span>
-          </TableHeaderCell>
+          {linkRows ? (
+            <TableHeaderCell className="w-8">
+              <span className="sr-only">Open</span>
+            </TableHeaderCell>
+          ) : null}
         </TableHead>
         <TableBody>
           {applications.map((application) => (
             <TableRow
               key={application.id}
-              onClick={(event) => handleRowClick(event, application.id)}
-              className="group cursor-pointer"
+              onClick={linkRows ? (event) => handleRowClick(event, application.id) : undefined}
+              className={linkRows ? "group cursor-pointer" : undefined}
+              interactive={linkRows}
             >
               <TableCell className="whitespace-nowrap">
                 <div className="flex items-center gap-2">
@@ -72,9 +80,10 @@ export function ApplicationsTable({
                   ) : (
                     <span className="w-1.5 shrink-0" aria-hidden="true" />
                   )}
-                  <Link
+                  <RecordLink
                     href={`/applications/${application.id}`}
-                    className="flex flex-col rounded outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+                    enabled={linkRows}
+                    className="flex flex-col"
                   >
                     <span
                       className={`text-fg group-hover:text-complex-red ${
@@ -86,7 +95,7 @@ export function ApplicationsTable({
                     <span className="text-xs text-fg-muted">
                       {application.reference}
                     </span>
-                  </Link>
+                  </RecordLink>
                 </div>
               </TableCell>
               <TableCell className="whitespace-nowrap">
@@ -106,13 +115,15 @@ export function ApplicationsTable({
               <TableCell className="whitespace-nowrap">
                 <StatusBadge status={application.status} />
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right">
-                <ChevronRight
-                  size={16}
-                  className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
-                  aria-hidden="true"
-                />
-              </TableCell>
+              {linkRows ? (
+                <TableCell className="whitespace-nowrap text-right">
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
+                    aria-hidden="true"
+                  />
+                </TableCell>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>

@@ -1,4 +1,4 @@
-import type { CandidateAvailability } from "@/lib/mock/types";
+import type { CandidateAvailability } from "@/lib/domain/types";
 
 /**
  * Deliberately neutral-only styling — availability is not a pipeline status

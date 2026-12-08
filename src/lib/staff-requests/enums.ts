@@ -1,4 +1,4 @@
-import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/mock/types";
+import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/domain/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**

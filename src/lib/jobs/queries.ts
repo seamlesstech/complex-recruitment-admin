@@ -4,8 +4,8 @@ import type { Database } from "@/lib/supabase/database.types";
 import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { isViewerSession } from "@/lib/auth/viewer-access";
 import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
-import type { JobDraft } from "@/lib/mock/job-editor";
-import type { Job, JobStatus } from "@/lib/mock/types";
+import type { JobDraft } from "@/lib/jobs/draft";
+import type { Job, JobStatus } from "@/lib/domain/types";
 import {
   closingDateFromDb,
   closingDateToDb,
@@ -50,6 +50,8 @@ const JOBS_LIST_SELECT = `
   status,
   closing_date,
   created_at,
+  owner_id,
+  publish_on_website,
   employer:employers!employer_id(name),
   sector:sectors!sector_id(name),
   owner:profiles!owner_id(display_name),
@@ -64,6 +66,8 @@ type JobListRow = {
   status: Database["public"]["Enums"]["job_status"];
   closing_date: string | null;
   created_at: string;
+  owner_id: string | null;
+  publish_on_website: boolean;
   employer: { name: string } | null;
   sector: { name: string } | null;
   owner: { display_name: string } | null;
@@ -97,6 +101,8 @@ function mapListRowToJob(row: JobListRow): Job {
     sector: row.sector?.name ?? "—",
     location: row.location ?? "",
     owner: row.owner?.display_name ?? null,
+    ownerId: row.owner_id,
+    publishOnWebsite: row.publish_on_website,
     applicationsCount: row.applications?.[0]?.count ?? 0,
     status: jobStatusFromDb[row.status],
     closingDate: formatClosingDateDisplay(row.closing_date),
@@ -160,6 +166,9 @@ async function getJobsForViewer(): Promise<Job[]> {
       sector: row.sector_name ?? "—",
       location: "",
       owner: viewerOwner(row.assigned),
+      // A Viewer never learns who owns a vacancy; they get no row actions, so nothing reads these.
+      ownerId: null,
+      publishOnWebsite: false,
       applicationsCount: row.application_count ?? 0,
       status: jobStatusFromDb[status],
       closingDate: formatClosingDateDisplay(row.closing_date),
@@ -428,12 +437,17 @@ export async function updateJob(
   id: string,
   draft: JobDraft,
   status: JobStatus,
+  /** Phase 5D: false for non-administrators, whose ownership changes only through claim/release. */
+  changeOwner: boolean,
 ): Promise<JobEditorResult> {
   const supabase = await createClient();
 
+  const row = draftToJobsRow(draft, status);
+  if (!changeOwner) delete (row as { owner_id?: unknown }).owner_id;
+
   const { data, error } = await supabase
     .from("jobs")
-    .update(draftToJobsRow(draft, status))
+    .update(row)
     .eq("id", id)
     .select("id, reference")
     .single();

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import { FormField } from "@/components/admin/forms/FormField";
 import { SelectInput } from "@/components/admin/forms/SelectInput";
@@ -5,8 +6,7 @@ import {
   staffRequestStatuses as statusOptions,
   staffRequestUrgencies as urgencyOptions,
 } from "@/lib/staff-requests/enums";
-import type { OptionItem } from "@/lib/staff-requests/types";
-import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/mock/types";
+import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/domain/types";
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
@@ -21,9 +21,10 @@ interface StaffRequestDetailSidebarProps {
   status: StaffRequestStatus;
   onStatusChange: (status: StaffRequestStatus) => void;
   /** Real profile id, or "" for Unassigned. */
-  ownerId: string;
-  onOwnerChange: (ownerId: string) => void;
-  ownerOptions: OptionItem[];
+  /** The ownership block (OwnershipField). */
+  ownership: ReactNode;
+  /** Phase 5D: false renders the record read-only (no editable controls, no Save). */
+  canEdit: boolean;
   urgency: StaffRequestUrgency;
   onUrgencyChange: (urgency: StaffRequestUrgency) => void;
   reference: string;
@@ -40,9 +41,8 @@ interface StaffRequestDetailSidebarProps {
 export function StaffRequestDetailSidebar({
   status,
   onStatusChange,
-  ownerId,
-  onOwnerChange,
-  ownerOptions,
+  ownership,
+  canEdit,
   urgency,
   onUrgencyChange,
   reference,
@@ -59,6 +59,7 @@ export function StaffRequestDetailSidebar({
 
   return (
     <aside className="flex flex-col gap-5 rounded-lg border border-surface-secondary bg-card p-5 xl:sticky xl:top-[76px]">
+      {canEdit ? (
       <FormField label="Request status" htmlFor="staff-request-status">
         <SelectInput
           id="staff-request-status"
@@ -74,24 +75,16 @@ export function StaffRequestDetailSidebar({
           ))}
         </SelectInput>
       </FormField>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <SummaryRow label="Request status" value={status} />
+          <SummaryRow label="Urgency" value={urgency} />
+        </div>
+      )}
 
-      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">
-        <FormField label="Assigned recruiter" htmlFor="staff-request-owner">
-          <SelectInput
-            id="staff-request-owner"
-            value={ownerId}
-            onChange={(event) => onOwnerChange(event.target.value)}
-          >
-            <option value="">Unassigned</option>
-            {ownerOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
-      </div>
+      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">{ownership}</div>
 
+      {canEdit ? (
       <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">
         <FormField label="Urgency" htmlFor="staff-request-urgency">
           <SelectInput
@@ -109,6 +102,7 @@ export function StaffRequestDetailSidebar({
           </SelectInput>
         </FormField>
       </div>
+      ) : null}
 
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         <span className="mb-1 text-sm font-medium text-fg">
@@ -122,6 +116,7 @@ export function StaffRequestDetailSidebar({
         <SummaryRow label="Needed by" value={neededBy} />
       </div>
 
+      {canEdit ? (
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         {saveError ? (
           <div
@@ -147,6 +142,7 @@ export function StaffRequestDetailSidebar({
           {isSaving ? "Saving…" : "Save changes"}
         </button>
       </div>
+      ) : null}
     </aside>
   );
 }

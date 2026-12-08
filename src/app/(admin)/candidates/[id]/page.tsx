@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { CandidateDetailView } from "@/components/admin/candidates/detail/CandidateDetailView";
+import { RecordNotFound } from "@/components/admin/states/StatePanel";
 import { getAssignableOwnerOptions, getCandidateForDetail } from "@/lib/candidates/queries";
 import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
 import { isViewerSession } from "@/lib/auth/viewer-access";
@@ -20,21 +20,10 @@ export default async function CandidateDetailPage({
   ]);
 
   if (!detail) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-surface-secondary bg-card px-6 py-20 text-center">
-        <p className="text-sm font-semibold text-fg">Candidate not found</p>
-        <p className="text-sm text-fg-muted">
-          The candidate you&rsquo;re looking for could not be found.
-        </p>
-        <Link
-          href="/candidates"
-          className="mt-2 rounded text-sm font-medium text-complex-red outline-none transition-colors duration-150 hover:text-complex-red/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
-        >
-          Back to candidates
-        </Link>
-      </div>
-    );
+    return <RecordNotFound noun="candidate" backHref="/candidates" backLabel="Back to candidates" />;
   }
 
-  return <CandidateDetailView detail={detail} ownerOptions={ownerOptions} />;
+  // Keyed on the owner so the form's local state starts again from the database after a claim, release
+  // or reassignment (nothing stale is ever re-submitted).
+  return <CandidateDetailView key={detail.ownerId ?? "unassigned"} detail={detail} ownerOptions={ownerOptions} />;
 }

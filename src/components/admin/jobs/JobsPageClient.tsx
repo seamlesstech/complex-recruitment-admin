@@ -11,12 +11,19 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { JobsToolbar } from "@/components/admin/jobs/JobsToolbar";
 import { JobsTable } from "@/components/admin/jobs/JobsTable";
 import type { OptionItem } from "@/lib/jobs/types";
-import type { Job } from "@/lib/mock/types";
+import type { Job } from "@/lib/domain/types";
+import {
+  defaultOwnerFilter,
+  matchesOwnerFilter,
+  ownerFilterOptions,
+  type OwnerFilterMode,
+} from "@/lib/lists/owner-filter";
+import { isOperationalRole } from "@/lib/permissions/staff";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
 
 type JobsStatusFilter = "All" | "Open" | "Draft" | "ClosingSoon" | "Closed";
 
 const DEFAULT_STATUS_SELECT = "All statuses";
-const DEFAULT_OWNER = "All owners";
 const DEFAULT_SECTOR = "All sectors";
 
 interface JobsPageClientProps {
@@ -40,8 +47,12 @@ export function JobsPageClient({
   ownerOptions,
   canCreate = true,
 }: JobsPageClientProps) {
+  const { role } = useCurrentUser();
+  // Phase 5D: a Viewer filters by assignment only (their projections never say who owns a record).
+  const ownerMode: OwnerFilterMode = isOperationalRole(role) ? "named" : "assignment";
+  const defaultOwner = defaultOwnerFilter(ownerMode);
   const [statusFilter, setStatusFilter] = useState<JobsStatusFilter>("All");
-  const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
+  const [ownerFilter, setOwnerFilter] = useState(defaultOwner);
   const [sectorFilter, setSectorFilter] = useState(DEFAULT_SECTOR);
   const [search, setSearch] = useState("");
 
@@ -77,10 +88,7 @@ export function JobsPageClient({
     )
       return false;
 
-    if (ownerFilter !== DEFAULT_OWNER) {
-      const ownerValue = job.owner ?? "Unassigned";
-      if (ownerValue !== ownerFilter) return false;
-    }
+    if (!matchesOwnerFilter(ownerMode, ownerFilter, job.owner)) return false;
 
     if (sectorFilter !== DEFAULT_SECTOR && job.sector !== sectorFilter) {
       return false;
@@ -108,7 +116,7 @@ export function JobsPageClient({
 
   function handleReset() {
     setStatusFilter("All");
-    setOwnerFilter(DEFAULT_OWNER);
+    setOwnerFilter(defaultOwner);
     setSectorFilter(DEFAULT_SECTOR);
     setSearch("");
   }
@@ -121,7 +129,10 @@ export function JobsPageClient({
             Jobs
           </h1>
           <p className="text-sm text-fg-muted">
-            Manage vacancies, ownership and recruitment activity.
+            {isOperationalRole(role)
+              ? "Manage vacancies, ownership and recruitment activity."
+              : // Phase 5D: Viewers can only read these lists, so the description says so.
+                "A read-only view of vacancies and whether each one is assigned."}
           </p>
         </div>
         {canCreate && (
@@ -153,7 +164,7 @@ export function JobsPageClient({
         resultCount={filteredJobs.length}
         onReset={handleReset}
         sectorOptions={sectorOptions}
-        ownerOptions={ownerOptions}
+        ownerFilterOptions={ownerFilterOptions(ownerMode, ownerOptions)}
       />
 
       {filteredJobs.length > 0 ? (

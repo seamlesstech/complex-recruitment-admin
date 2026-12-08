@@ -1,7 +1,9 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/admin/RecordLink";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { canOpenRecordDetail } from "@/lib/permissions/staff";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { OwnerDisplay } from "@/components/admin/OwnerDisplay";
@@ -14,7 +16,7 @@ import {
   TableRow,
 } from "@/components/admin/table";
 import { AvailabilityBadge } from "./AvailabilityBadge";
-import type { Candidate } from "@/lib/mock/types";
+import type { Candidate } from "@/lib/domain/types";
 
 const emailLinkClass =
   "rounded text-fg outline-none transition-colors duration-150 hover:text-complex-red focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red";
@@ -27,6 +29,9 @@ const INTERACTIVE_SELECTOR = "a, button, input, select, textarea";
 
 export function CandidatesTable({ candidates }: { candidates: Candidate[] }) {
   const router = useRouter();
+  // Phase 5D: a Viewer has no detail pages, so their rows are plain (no link, arrow, hover or pointer).
+  const { role } = useCurrentUser();
+  const linkRows = canOpenRecordDetail(role);
 
   function handleRowClick(
     event: MouseEvent<HTMLTableRowElement>,
@@ -54,21 +59,25 @@ export function CandidatesTable({ candidates }: { candidates: Candidate[] }) {
           <TableHeaderCell className="whitespace-nowrap">
             Last activity
           </TableHeaderCell>
-          <TableHeaderCell className="w-8">
-            <span className="sr-only">Open</span>
-          </TableHeaderCell>
+          {linkRows ? (
+            <TableHeaderCell className="w-8">
+              <span className="sr-only">Open</span>
+            </TableHeaderCell>
+          ) : null}
         </TableHead>
         <TableBody>
           {candidates.map((candidate) => (
             <TableRow
               key={candidate.id}
-              onClick={(event) => handleRowClick(event, candidate.id)}
-              className="group cursor-pointer"
+              onClick={linkRows ? (event) => handleRowClick(event, candidate.id) : undefined}
+              className={linkRows ? "group cursor-pointer" : undefined}
+              interactive={linkRows}
             >
               <TableCell className="whitespace-nowrap">
-                <Link
+                <RecordLink
                   href={`/candidates/${candidate.id}`}
-                  className="flex flex-col rounded outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+                  enabled={linkRows}
+                  className="flex flex-col"
                 >
                   <span className="font-medium text-fg group-hover:text-complex-red">
                     {candidate.name}
@@ -76,7 +85,7 @@ export function CandidatesTable({ candidates }: { candidates: Candidate[] }) {
                   <span className="text-xs text-fg-muted">
                     {candidate.reference}
                   </span>
-                </Link>
+                </RecordLink>
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {/* A Viewer's projection carries no contact details (blank here): show a dash, never an empty link. */}
@@ -129,13 +138,15 @@ export function CandidatesTable({ candidates }: { candidates: Candidate[] }) {
               <TableCell className="whitespace-nowrap text-fg-muted">
                 {candidate.lastActivityAt}
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right">
-                <ChevronRight
-                  size={16}
-                  className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
-                  aria-hidden="true"
-                />
-              </TableCell>
+              {linkRows ? (
+                <TableCell className="whitespace-nowrap text-right">
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
+                    aria-hidden="true"
+                  />
+                </TableCell>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>

@@ -1,7 +1,9 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/admin/RecordLink";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { canOpenRecordDetail } from "@/lib/permissions/staff";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { OwnerDisplay } from "@/components/admin/OwnerDisplay";
@@ -14,13 +16,16 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/admin/table";
-import type { Enquiry } from "@/lib/mock/types";
+import type { Enquiry } from "@/lib/domain/types";
 
 /** Elements that should handle their own clicks instead of triggering row navigation. */
 const INTERACTIVE_SELECTOR = "a, button, input, select, textarea";
 
 export function EnquiriesTable({ enquiries }: { enquiries: Enquiry[] }) {
   const router = useRouter();
+  // Phase 5D: a Viewer has no detail pages, so their rows are plain (no link, arrow, hover or pointer).
+  const { role } = useCurrentUser();
+  const linkRows = canOpenRecordDetail(role);
 
   function handleRowClick(
     event: MouseEvent<HTMLTableRowElement>,
@@ -44,16 +49,19 @@ export function EnquiriesTable({ enquiries }: { enquiries: Enquiry[] }) {
           </TableHeaderCell>
           <TableHeaderCell>Owner</TableHeaderCell>
           <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell className="w-8">
-            <span className="sr-only">Open</span>
-          </TableHeaderCell>
+          {linkRows ? (
+            <TableHeaderCell className="w-8">
+              <span className="sr-only">Open</span>
+            </TableHeaderCell>
+          ) : null}
         </TableHead>
         <TableBody>
           {enquiries.map((enquiry) => (
             <TableRow
               key={enquiry.id}
-              onClick={(event) => handleRowClick(event, enquiry.id)}
-              className="group cursor-pointer"
+              onClick={linkRows ? (event) => handleRowClick(event, enquiry.id) : undefined}
+              className={linkRows ? "group cursor-pointer" : undefined}
+              interactive={linkRows}
             >
               <TableCell className="whitespace-nowrap">
                 <div className="flex items-center gap-2">
@@ -65,9 +73,10 @@ export function EnquiriesTable({ enquiries }: { enquiries: Enquiry[] }) {
                   ) : (
                     <span className="w-1.5 shrink-0" aria-hidden="true" />
                   )}
-                  <Link
+                  <RecordLink
                     href={`/enquiries/${enquiry.id}`}
-                    className="flex flex-col rounded outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+                    enabled={linkRows}
+                    className="flex flex-col"
                   >
                     <span
                       className={`text-fg group-hover:text-complex-red ${
@@ -79,7 +88,7 @@ export function EnquiriesTable({ enquiries }: { enquiries: Enquiry[] }) {
                     <span className="text-xs text-fg-muted">
                       {enquiry.company ?? enquiry.reference}
                     </span>
-                  </Link>
+                  </RecordLink>
                 </div>
               </TableCell>
               <TableCell className="max-w-xs">
@@ -102,13 +111,15 @@ export function EnquiriesTable({ enquiries }: { enquiries: Enquiry[] }) {
               <TableCell className="whitespace-nowrap">
                 <StatusBadge status={enquiry.status} />
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right">
-                <ChevronRight
-                  size={16}
-                  className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
-                  aria-hidden="true"
-                />
-              </TableCell>
+              {linkRows ? (
+                <TableCell className="whitespace-nowrap text-right">
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
+                    aria-hidden="true"
+                  />
+                </TableCell>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>

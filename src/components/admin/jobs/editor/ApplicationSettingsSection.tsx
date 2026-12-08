@@ -2,7 +2,7 @@ import { FormSection } from "@/components/admin/forms/FormSection";
 import { FormField } from "@/components/admin/forms/FormField";
 import { TextInput } from "@/components/admin/forms/TextInput";
 import { TextArea } from "@/components/admin/forms/TextArea";
-import type { JobDraftSectionProps } from "@/lib/mock/job-editor";
+import type { JobDraftSectionProps } from "@/lib/jobs/draft";
 
 export function ApplicationSettingsSection({
   draft,

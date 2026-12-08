@@ -38,39 +38,6 @@ export type CandidateAvailability =
   | "Unavailable"
   | "Inactive";
 
-/** The Settings "My profile" section's locally-editable copy of the current user. */
-export interface UserProfileSettings {
-  name: string;
-  email: string;
-  /** Read-only in Settings — role changes are not designed yet. */
-  role: string;
-  initials: string;
-}
-
-/**
- * Notification concepts already established elsewhere in the product
- * (Recent Activity, the Notification dropdown) — deliberately not one row
- * per audit event.
- */
-export type NotificationPreferenceKey =
-  | "newJobApplication"
-  | "newStaffRequest"
-  | "newCandidateRegistration"
-  | "newEnquiry"
-  | "assignedToMe"
-  | "importantStatusChanges";
-
-export interface NotificationPreferenceChannels {
-  inApp: boolean;
-  email: boolean;
-}
-
-export interface NotificationPreferenceDefinition {
-  key: NotificationPreferenceKey;
-  label: string;
-  description: string;
-}
-
 /**
  * UI display-label vocabulary for the Team screen — the same values as
  * public.profiles.role (see lib/auth/roles.ts's ROLE_LABELS), just under a
@@ -166,17 +133,17 @@ export type ActivityEntityType =
 
 export interface ActivityEvent {
   id: string;
-  /** "Moremi Molai" | "Taurai" | "Shingi" | "System" */
+  /** Display name of the staff member (or "System") who caused the event. */
   actor: string;
   /** Verb phrase spoken immediately after the actor, e.g. "published", "changed". */
   action: string;
   entityType: ActivityEntityType;
-  /** Real mock record id, used to build the entity link. */
+  /** The record id, used to build the entity link. */
   entityId: string;
   entityReference: string;
   /** Human-readable name used in the sentence, e.g. "HGV Class 1 Driver". */
   entityLabel: string;
-  /** Optional trailing context, e.g. "from New to Reviewing", "to Shingi". */
+  /** Optional trailing context, e.g. "from New to Reviewing". */
   detail?: string;
   timestamp: string;
 }
@@ -202,10 +169,10 @@ export interface Notification {
   message: string;
   timestamp: string;
   read: boolean;
-  /** Mock-phase only — every notification currently belongs to "Moremi Molai". */
+  /** The profile the notification belongs to. */
   recipient: string;
   entityType: ActivityEntityType;
-  /** Real mock record id, used to build the entity link. */
+  /** The record id, used to build the entity link. */
   entityId: string;
   entityReference: string;
 }
@@ -218,6 +185,9 @@ export interface Job {
   sector: string;
   location: string;
   owner: string | null;
+  /** Phase 5D: the owner's id, for deciding which row actions to offer (null for Viewers). */
+  ownerId: string | null;
+  publishOnWebsite: boolean;
   applicationsCount: number;
   status: JobStatus;
   closingDate: string | null;

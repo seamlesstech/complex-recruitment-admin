@@ -10,6 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useCurrentUser } from "./CurrentUserProvider";
 import { allNavItems } from "./nav-config";
 import { signOutAction } from "@/lib/auth/actions";
+import { canAccessArea } from "@/lib/permissions/staff";
 
 function currentSectionLabel(pathname: string) {
   if (pathname === "/") return "Dashboard";
@@ -91,7 +92,7 @@ function AccountMenu() {
             <p className="truncate text-xs text-fg-muted">{roleLabel}</p>
           </div>
           <Link
-            href="/settings"
+            href="/settings?section=profile"
             role="menuitem"
             onClick={() => setOpen(false)}
             className="block w-full px-3 py-2 text-left text-sm text-fg transition-colors duration-150 hover:bg-hover"
@@ -116,6 +117,7 @@ function AccountMenu() {
 export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
   const pathname = usePathname();
   const section = currentSectionLabel(pathname);
+  const { role } = useCurrentUser();
 
   return (
     <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between border-b border-surface-secondary bg-card px-4 sm:px-6">
@@ -133,7 +135,7 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
 
       <div className="flex items-center gap-2 sm:gap-3">
         <ThemeToggle />
-        <NotificationPopover />
+        {canAccessArea(role, "notifications") ? <NotificationPopover /> : null}
         <div className="hidden h-6 w-px bg-surface-secondary sm:block" />
         <AccountMenu />
       </div>

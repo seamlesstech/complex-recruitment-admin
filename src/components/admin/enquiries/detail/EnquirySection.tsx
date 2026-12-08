@@ -1,6 +1,6 @@
 import { DetailCard } from "@/components/admin/detail/DetailCard";
 import { DetailField } from "@/components/admin/detail/DetailField";
-import type { Enquiry } from "@/lib/mock/types";
+import type { Enquiry } from "@/lib/domain/types";
 
 export function EnquirySection({ enquiry }: { enquiry: Enquiry }) {
   return (

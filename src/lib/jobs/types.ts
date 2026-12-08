@@ -1,5 +1,5 @@
-import type { JobDraft } from "@/lib/mock/job-editor";
-import type { JobStatus } from "@/lib/mock/types";
+import type { JobDraft } from "@/lib/jobs/draft";
+import type { JobStatus } from "@/lib/domain/types";
 
 /** id + display label — the only shape the editor's <select> options need. */
 export interface OptionItem {

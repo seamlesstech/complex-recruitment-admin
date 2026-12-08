@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/admin/table";
 import type { RecentApplication } from "@/lib/applications/types";
+import { VIEWER_ASSIGNED_LABEL } from "@/lib/viewer/labels";
 
 function initialsFor(name: string) {
   return name
@@ -72,7 +73,10 @@ export function RecentApplicationsPanel({
                     <StatusBadge status={application.status} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {application.assignee ? (
+                    {application.assignee === VIEWER_ASSIGNED_LABEL ? (
+                      // A Viewer learns only that someone owns it, never who: no initials avatar.
+                      <span className="text-fg">{VIEWER_ASSIGNED_LABEL}</span>
+                    ) : application.assignee ? (
                       <span className="flex items-center gap-2">
                         <Avatar
                           initials={initialsFor(application.assignee)}

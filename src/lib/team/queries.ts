@@ -5,7 +5,7 @@ import { getRoleLabel, getStatusLabel } from "@/lib/auth/roles";
 import { resolveCurrentProfile } from "@/lib/auth/profile";
 import { isViewerSession } from "@/lib/auth/viewer-access";
 import { isMissingRelationError } from "@/lib/supabase/missing-relation";
-import type { TeamMember } from "@/lib/mock/types";
+import type { TeamMember } from "@/lib/domain/types";
 import type { TeamRoleSummary, TeamWorkload } from "./types";
 
 /**

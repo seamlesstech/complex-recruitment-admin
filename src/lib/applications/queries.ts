@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/mock/detail-shared";
-import type { ApplicationStatus, CandidateApplication } from "@/lib/mock/types";
+import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/domain/detail";
+import type { ApplicationStatus, CandidateApplication } from "@/lib/domain/types";
 import { editorEnumFieldsFromDb, formatPayForDisplay } from "@/lib/jobs/enums";
 import {
   formatDateTime,
@@ -423,6 +423,7 @@ export async function getApplicationForDetail(id: string): Promise<ApplicationDe
       unread: row.read_at === null,
     },
     ownerId: row.owner_id,
+    candidateOwnerId: candidate.owner_id,
     submittedLabel: formatDateTime(row.submitted_at),
     source: row.source ?? "Not recorded",
     applicantMessage: row.applicant_message,
@@ -455,13 +456,14 @@ const PG_INSUFFICIENT_PRIVILEGE = "42501";
 export async function updateApplicationStatusAndOwner(
   id: string,
   status: ApplicationStatus,
-  ownerId: string | null,
+  /** undefined keeps the current owner. */
+  ownerId: string | null | undefined,
 ): Promise<ApplicationMutationResult> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("applications")
-    .update({ status: applicationStatusToDb[status], owner_id: ownerId })
+    .update({ status: applicationStatusToDb[status], ...(ownerId === undefined ? {} : { owner_id: ownerId }) })
     .eq("id", id)
     .is("archived_at", null)
     .select("id");

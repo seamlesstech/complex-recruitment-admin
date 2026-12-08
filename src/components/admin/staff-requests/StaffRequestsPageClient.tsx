@@ -9,12 +9,19 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { StaffRequestsToolbar } from "@/components/admin/staff-requests/StaffRequestsToolbar";
 import { StaffRequestsTable } from "@/components/admin/staff-requests/StaffRequestsTable";
 import type { OptionItem } from "@/lib/staff-requests/types";
-import type { StaffRequest, StaffRequestStatus } from "@/lib/mock/types";
+import type { StaffRequest, StaffRequestStatus } from "@/lib/domain/types";
+import {
+  defaultOwnerFilter,
+  matchesOwnerFilter,
+  ownerFilterOptions,
+  type OwnerFilterMode,
+} from "@/lib/lists/owner-filter";
+import { isOperationalRole } from "@/lib/permissions/staff";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
 
 type StaffRequestsStatusFilter = "All" | StaffRequestStatus;
 
 const DEFAULT_STATUS_SELECT = "All statuses";
-const DEFAULT_OWNER = "All owners";
 const DEFAULT_SECTOR = "All sectors";
 
 interface StaffRequestsPageClientProps {
@@ -33,9 +40,13 @@ export function StaffRequestsPageClient({
   ownerOptions,
   sectorOptions,
 }: StaffRequestsPageClientProps) {
+  const { role } = useCurrentUser();
+  // Phase 5D: a Viewer filters by assignment only (their projections never say who owns a record).
+  const ownerMode: OwnerFilterMode = isOperationalRole(role) ? "named" : "assignment";
+  const defaultOwner = defaultOwnerFilter(ownerMode);
   const [statusFilter, setStatusFilter] =
     useState<StaffRequestsStatusFilter>("All");
-  const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
+  const [ownerFilter, setOwnerFilter] = useState(defaultOwner);
   const [sectorFilter, setSectorFilter] = useState(DEFAULT_SECTOR);
   const [search, setSearch] = useState("");
 
@@ -77,10 +88,7 @@ export function StaffRequestsPageClient({
       return false;
     }
 
-    if (ownerFilter !== DEFAULT_OWNER) {
-      const ownerValue = request.owner ?? "Unassigned";
-      if (ownerValue !== ownerFilter) return false;
-    }
+    if (!matchesOwnerFilter(ownerMode, ownerFilter, request.owner)) return false;
 
     if (sectorFilter !== DEFAULT_SECTOR && request.sector !== sectorFilter) {
       return false;
@@ -109,12 +117,12 @@ export function StaffRequestsPageClient({
   const hasActiveFilters =
     search.trim() !== "" ||
     statusFilter !== "All" ||
-    ownerFilter !== DEFAULT_OWNER ||
+    ownerFilter !== defaultOwner ||
     sectorFilter !== DEFAULT_SECTOR;
 
   function handleReset() {
     setStatusFilter("All");
-    setOwnerFilter(DEFAULT_OWNER);
+    setOwnerFilter(defaultOwner);
     setSectorFilter(DEFAULT_SECTOR);
     setSearch("");
   }
@@ -126,7 +134,10 @@ export function StaffRequestsPageClient({
           Staff requests
         </h1>
         <p className="text-sm text-fg-muted">
-          Manage employer staffing requirements, ownership and fulfilment.
+          {isOperationalRole(role)
+            ? "Manage employer staffing requirements, ownership and fulfilment."
+            : // Phase 5D: Viewers can only read these lists, so the description says so.
+              "A read-only view of employer staffing requests, their status and whether each one is assigned."}
         </p>
       </div>
 
@@ -148,7 +159,7 @@ export function StaffRequestsPageClient({
         resultCount={filteredRequests.length}
         hasActiveFilters={hasActiveFilters}
         onReset={handleReset}
-        ownerOptions={ownerOptions}
+        ownerFilterOptions={ownerFilterOptions(ownerMode, ownerOptions)}
         sectorOptions={sectorOptions}
       />
 

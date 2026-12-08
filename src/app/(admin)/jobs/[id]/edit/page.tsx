@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { JobEditor } from "@/components/admin/jobs/editor/JobEditor";
 import { getEmployerOptions, getJobForEditor, getAssignableOwnerOptions, getSectorOptions } from "@/lib/jobs/queries";
 import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
 import { isViewerSession } from "@/lib/auth/viewer-access";
+import { RecordNotFound } from "@/components/admin/states/StatePanel";
 
 export default async function EditJobPage({
   params,
@@ -22,24 +22,14 @@ export default async function EditJobPage({
   ]);
 
   if (!job) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-surface-secondary bg-card px-6 py-20 text-center">
-        <p className="text-sm font-semibold text-fg">Job not found</p>
-        <p className="text-sm text-fg-muted">
-          The vacancy you&rsquo;re looking for could not be found.
-        </p>
-        <Link
-          href="/jobs"
-          className="mt-2 rounded text-sm font-medium text-complex-red outline-none transition-colors duration-150 hover:text-complex-red/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
-        >
-          Back to jobs
-        </Link>
-      </div>
-    );
+    return <RecordNotFound noun="vacancy" backHref="/jobs" backLabel="Back to jobs" />;
   }
 
   return (
+    // Phase 5D: keyed on the persisted owner so that after Assign to me / Release (or a reassignment
+    // elsewhere) the editor remounts from the refreshed record instead of keeping stale local state.
     <JobEditor
+      key={job.draft.owner || "unassigned"}
       mode="edit"
       jobId={id}
       initialDraft={job.draft}

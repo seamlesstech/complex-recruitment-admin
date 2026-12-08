@@ -1,9 +1,9 @@
+import type { ReactNode } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import { FormField } from "@/components/admin/forms/FormField";
 import { SelectInput } from "@/components/admin/forms/SelectInput";
 import { CONVERTED_STATUS, enquiryStatuses as statusOptions } from "@/lib/enquiries/enums";
-import type { OptionItem } from "@/lib/enquiries/types";
-import type { EnquiryStatus } from "@/lib/mock/types";
+import type { EnquiryStatus } from "@/lib/domain/types";
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
@@ -17,10 +17,12 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 interface EnquiryDetailSidebarProps {
   status: EnquiryStatus;
   onStatusChange: (status: EnquiryStatus) => void;
-  /** Real profile id, or "" for Unassigned. */
-  ownerId: string;
-  onOwnerChange: (ownerId: string) => void;
-  ownerOptions: OptionItem[];
+  /** The ownership block (OwnershipField). */
+  ownership: ReactNode;
+  /** Phase 5D: false renders the record read-only (no editable controls, no Save). */
+  canEdit: boolean;
+  /** Administrators may still change a converted enquiry's owner; nobody else has anything to save there. */
+  canReassign: boolean;
   /**
    * Whether the SAVED enquiry is converted. Conversion is only ever done by
    * the database's convert_enquiry() (status + target together), so here
@@ -42,9 +44,9 @@ interface EnquiryDetailSidebarProps {
 export function EnquiryDetailSidebar({
   status,
   onStatusChange,
-  ownerId,
-  onOwnerChange,
-  ownerOptions,
+  ownership,
+  canEdit,
+  canReassign,
   isConverted,
   reference,
   receivedAt,
@@ -58,6 +60,7 @@ export function EnquiryDetailSidebar({
 }: EnquiryDetailSidebarProps) {
   return (
     <aside className="flex flex-col gap-5 rounded-lg border border-surface-secondary bg-card p-5 xl:sticky xl:top-[76px]">
+      {canEdit ? (
       <FormField label="Enquiry status" htmlFor="enquiry-status">
         <SelectInput
           id="enquiry-status"
@@ -78,6 +81,9 @@ export function EnquiryDetailSidebar({
           ))}
         </SelectInput>
       </FormField>
+      ) : (
+        <SummaryRow label="Enquiry status" value={status} />
+      )}
       {isConverted ? (
         <p className="-mt-3 text-xs text-fg-muted">
           Converted enquiries keep this status. The record it became is linked
@@ -85,22 +91,7 @@ export function EnquiryDetailSidebar({
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">
-        <FormField label="Assigned owner" htmlFor="enquiry-owner">
-          <SelectInput
-            id="enquiry-owner"
-            value={ownerId}
-            onChange={(event) => onOwnerChange(event.target.value)}
-          >
-            <option value="">Unassigned</option>
-            {ownerOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
-      </div>
+      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">{ownership}</div>
 
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         <span className="mb-1 text-sm font-medium text-fg">
@@ -113,6 +104,7 @@ export function EnquiryDetailSidebar({
         <SummaryRow label="Related record" value={relatedRecordLabel} />
       </div>
 
+      {canEdit && (!isConverted || canReassign) ? (
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         {saveError ? (
           <div
@@ -138,6 +130,7 @@ export function EnquiryDetailSidebar({
           {isSaving ? "Saving…" : "Save changes"}
         </button>
       </div>
+      ) : null}
     </aside>
   );
 }

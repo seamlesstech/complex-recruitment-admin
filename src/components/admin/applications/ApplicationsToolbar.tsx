@@ -1,7 +1,8 @@
 import { Search } from "lucide-react";
 import { FilterSelect } from "@/components/admin/FilterSelect";
 import { applicationStatuses } from "@/lib/applications/enums";
-import type { ApplicationJobOption, OptionItem } from "@/lib/applications/types";
+import type { ApplicationJobOption } from "@/lib/applications/types";
+import type { OwnerFilterOption } from "@/lib/lists/owner-filter";
 
 const applicationStatusFilterOptions = ["All statuses", ...applicationStatuses];
 
@@ -17,9 +18,8 @@ interface ApplicationsToolbarProps {
   resultCount: number;
   hasActiveFilters: boolean;
   onReset: () => void;
-  /** Real active `profiles` — only `.name` is used (Applications are filtered
-   * by the already-resolved owner name string, same as Candidates). */
-  ownerOptions: OptionItem[];
+  /** Phase 5D: named owners for staff who may see them; All records / Assigned / Unassigned for a Viewer. */
+  ownerFilterOptions: OwnerFilterOption[];
   /** Jobs present in the live application set; filtered by real job id. */
   jobOptions: ApplicationJobOption[];
 }
@@ -36,15 +36,9 @@ export function ApplicationsToolbar({
   resultCount,
   hasActiveFilters,
   onReset,
-  ownerOptions,
+  ownerFilterOptions,
   jobOptions,
 }: ApplicationsToolbarProps) {
-  const ownerFilterOptions = [
-    { label: "All owners", value: "All owners" },
-    ...ownerOptions.map((owner) => ({ label: owner.name, value: owner.name })),
-    { label: "Unassigned", value: "Unassigned" },
-  ];
-
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="relative">

@@ -1,5 +1,5 @@
-import type { ActivityItem, NoteRecord } from "@/lib/mock/detail-shared";
-import type { JobStatus, StaffRequest } from "@/lib/mock/types";
+import type { ActivityItem, NoteRecord } from "@/lib/domain/detail";
+import type { JobStatus, StaffRequest } from "@/lib/domain/types";
 
 export type { OptionItem } from "@/lib/candidates/types";
 

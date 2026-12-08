@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { OptionItem } from "@/lib/candidates/types";
+import type { ProfileRole } from "@/lib/auth/roles";
+import { isOperationalRole } from "@/lib/permissions/staff";
 
 /**
  * Small cross-domain lookups (active sectors, active team members) needed
@@ -50,4 +52,12 @@ export async function getAssignableOwnerOptions(): Promise<OptionItem[]> {
     throw new Error("Could not load team members.");
   }
   return data.map((row) => ({ id: row.id, name: row.display_name }));
+}
+
+/**
+ * Phase 5D: the owner choices a list page needs. A Viewer never sees who owns a record (their lists filter
+ * by Assigned / Unassigned from the safe projections), so nothing about staff is read for them.
+ */
+export async function ownerOptionsFor(role: ProfileRole): Promise<OptionItem[]> {
+  return isOperationalRole(role) ? getAssignableOwnerOptions() : [];
 }

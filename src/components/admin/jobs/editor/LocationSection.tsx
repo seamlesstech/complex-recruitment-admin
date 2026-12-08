@@ -5,7 +5,7 @@ import { SelectInput } from "@/components/admin/forms/SelectInput";
 import {
   workplaceTypeOptions,
   type JobDraftSectionProps,
-} from "@/lib/mock/job-editor";
+} from "@/lib/jobs/draft";
 
 export function LocationSection({
   draft,

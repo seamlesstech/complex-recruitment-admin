@@ -1,6 +1,6 @@
 import { SectionHeader } from "@/components/admin/SectionHeader";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import type { StaffRequest } from "@/lib/mock/types";
+import type { StaffRequest } from "@/lib/domain/types";
 
 export function StaffRequestsPanel({ requests }: { requests: StaffRequest[] }) {
   return (

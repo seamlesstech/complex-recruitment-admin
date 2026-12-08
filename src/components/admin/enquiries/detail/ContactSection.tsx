@@ -1,6 +1,6 @@
 import { DetailCard } from "@/components/admin/detail/DetailCard";
 import { DetailField } from "@/components/admin/detail/DetailField";
-import type { Enquiry } from "@/lib/mock/types";
+import type { Enquiry } from "@/lib/domain/types";
 
 const linkClass =
   "rounded text-fg outline-none transition-colors duration-150 hover:text-complex-red focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red";

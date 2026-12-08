@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
+import { isAdministrator } from "@/lib/permissions/staff";
 import { UUID_PATTERN } from "@/lib/format";
 import { isStaffRequestStatus, isStaffRequestUrgency } from "./enums";
 import { addStaffRequestNote, updateStaffRequestStatusOwnerUrgency } from "./queries";
@@ -23,7 +24,7 @@ export async function updateStaffRequestDetailAction(
   ownerId: string | null,
   urgency: unknown,
 ): Promise<StaffRequestMutationResult> {
-  await requireActiveProfile();
+  const profile = await requireActiveProfile();
 
   if (!UUID_PATTERN.test(staffRequestId)) {
     return { ok: false, error: "This staff request could not be found." };
@@ -38,7 +39,9 @@ export async function updateStaffRequestDetailAction(
     return { ok: false, error: "The selected recruiter could not be found." };
   }
 
-  const result = await updateStaffRequestStatusOwnerUrgency(staffRequestId, status, ownerId, urgency);
+  // Phase 5D: only administrators change the owner here; Recruiters claim/release (lib/ownership).
+  const owner = isAdministrator(profile.role) ? ownerId : undefined;
+  const result = await updateStaffRequestStatusOwnerUrgency(staffRequestId, status, owner, urgency);
   if (result.ok) {
     revalidatePath(`/staff-requests/${staffRequestId}`);
     revalidatePath("/staff-requests");

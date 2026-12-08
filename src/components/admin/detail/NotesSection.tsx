@@ -4,7 +4,8 @@ import { useState } from "react";
 import { DetailCard } from "./DetailCard";
 import { TextArea } from "@/components/admin/forms/TextArea";
 import { useToast } from "@/components/ui/Toast";
-import type { NoteRecord } from "@/lib/mock/detail-shared";
+import type { NoteRecord } from "@/lib/domain/detail";
+import { NOTES_RESTRICTED_MESSAGE } from "@/lib/permissions/staff";
 
 interface NotesSectionProps {
   entityId: string;
@@ -15,12 +16,20 @@ interface NotesSectionProps {
    * is now live, so there is no local-only/preview mode any more.
    */
   onAddNote: (text: string) => Promise<{ ok: true; note: NoteRecord } | { ok: false; error: string }>;
+  /**
+   * Phase 5D, presentation only (the note policies decide): "restricted" replaces the list with an
+   * explanation that reveals nothing (no count, no "none yet"), and Add Note appears only when permitted.
+   */
+  visibility?: "full" | "restricted";
+  canAddNote?: boolean;
 }
 
 export function NotesSection({
   entityId,
   initialNotes,
   onAddNote,
+  visibility = "restricted",
+  canAddNote = false,
 }: NotesSectionProps) {
   const { showToast } = useToast();
   const [notes, setNotes] = useState(initialNotes);
@@ -48,6 +57,16 @@ export function NotesSection({
     showToast("success", "Note added.");
   }
 
+  if (visibility === "restricted") {
+    return (
+      <DetailCard title="Internal notes">
+        <p className="text-sm text-fg-muted" data-testid="notes-restricted">
+          {NOTES_RESTRICTED_MESSAGE}
+        </p>
+      </DetailCard>
+    );
+  }
+
   return (
     <DetailCard title="Internal notes">
       {notes.length > 0 ? (
@@ -69,6 +88,7 @@ export function NotesSection({
         <p className="text-sm text-fg-muted">No internal notes yet.</p>
       )}
 
+      {canAddNote ? (
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-4">
         <label htmlFor={textareaId} className="sr-only">
           Add an internal note
@@ -87,7 +107,7 @@ export function NotesSection({
         ) : null}
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-fg-muted">
-            Visible to your team once added.
+            Internal: visible to administrators and the recruiter responsible for this record.
           </p>
           <button
             type="button"
@@ -99,6 +119,7 @@ export function NotesSection({
           </button>
         </div>
       </div>
+      ) : null}
     </DetailCard>
   );
 }

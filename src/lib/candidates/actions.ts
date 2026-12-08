@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
-import type { Candidate } from "@/lib/mock/types";
+import { canCreateRecord, isAdministrator } from "@/lib/permissions/staff";
+import { NOT_PERMITTED_MESSAGE } from "@/lib/team/assignment-errors";
+import type { Candidate } from "@/lib/domain/types";
 import {
   addCandidateNote,
   createCandidate,
@@ -25,13 +27,16 @@ export async function updateCandidateDetailAction(
   availability: Candidate["availability"],
   ownerId: string | null,
 ): Promise<CandidateMutationResult> {
-  await requireActiveProfile();
+  const profile = await requireActiveProfile();
 
   // Server Action arguments are untrusted: validate before touching the database.
   const input = validateCandidateUpdateInput(candidateId, availability, ownerId);
   if (!input.ok) return input;
 
-  const result = await updateCandidateAvailabilityAndOwner(candidateId, availability, ownerId);
+  // Phase 5D: only administrators change the owner through "Save changes". A Recruiter's ownership moves
+  // only through claim/release (lib/ownership/actions.ts), so a stale form can never release or reassign.
+  const owner = isAdministrator(profile.role) ? ownerId : undefined;
+  const result = await updateCandidateAvailabilityAndOwner(candidateId, availability, owner);
   if (result.ok) {
     revalidatePath(`/candidates/${candidateId}`);
     revalidatePath("/candidates");
@@ -54,7 +59,13 @@ export async function addCandidateNoteAction(
 export async function createCandidateAction(
   input: CreateCandidateInput,
 ): Promise<CreateCandidateResult> {
-  await requireActiveProfile();
+  const profile = await requireActiveProfile();
+  // Phase 5D: Viewers cannot create candidates, and a Recruiter creates them for themselves or unassigned
+  // (the candidates insert policy enforces both; this returns a clear message first).
+  if (!canCreateRecord(profile.role)) return { ok: false, error: NOT_PERMITTED_MESSAGE };
+  if (!isAdministrator(profile.role) && input.ownerId && input.ownerId !== profile.id) {
+    return { ok: false, error: "You can assign a new candidate only to yourself or leave them unassigned." };
+  }
   const result = await createCandidate(input);
   if (result.ok) {
     revalidatePath("/candidates");

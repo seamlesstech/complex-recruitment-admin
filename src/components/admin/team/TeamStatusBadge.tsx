@@ -1,4 +1,4 @@
-import type { TeamMemberStatus } from "@/lib/mock/types";
+import type { TeamMemberStatus } from "@/lib/domain/types";
 
 /**
  * Restrained neutral treatment — deliberately not green/orange/red so this

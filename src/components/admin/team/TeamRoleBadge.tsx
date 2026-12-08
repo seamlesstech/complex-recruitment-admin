@@ -1,4 +1,4 @@
-import type { TeamRole } from "@/lib/mock/types";
+import type { TeamRole } from "@/lib/domain/types";
 
 /**
  * Restrained neutral hierarchy — never colour-coded. Text carries the

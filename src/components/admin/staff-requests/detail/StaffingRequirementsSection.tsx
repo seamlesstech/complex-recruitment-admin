@@ -1,7 +1,7 @@
 import { DetailCard } from "@/components/admin/detail/DetailCard";
 import { DetailField } from "@/components/admin/detail/DetailField";
 import type { StaffRequestRequirement } from "@/lib/staff-requests/types";
-import type { StaffRequest } from "@/lib/mock/types";
+import type { StaffRequest } from "@/lib/domain/types";
 
 export function StaffingRequirementsSection({
   request,

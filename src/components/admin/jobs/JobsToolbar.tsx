@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { FilterSelect } from "@/components/admin/FilterSelect";
 import type { OptionItem } from "@/lib/jobs/types";
+import type { OwnerFilterOption } from "@/lib/lists/owner-filter";
 
 const jobStatusFilterOptions = ["All statuses", "Open", "Draft", "Closed"] as const;
 
@@ -18,8 +19,8 @@ interface JobsToolbarProps {
   /** Real `sectors` rows — only `.name` is used (Jobs are filtered by the
    * already-resolved sector name string, not sector_id). */
   sectorOptions: OptionItem[];
-  /** Real active `profiles` rows — only `.name` is used, same reasoning. */
-  ownerOptions: OptionItem[];
+  /** Phase 5D: named owners for staff who may see them; All records / Assigned / Unassigned for a Viewer. */
+  ownerFilterOptions: OwnerFilterOption[];
 }
 
 export function JobsToolbar({
@@ -34,14 +35,8 @@ export function JobsToolbar({
   resultCount,
   onReset,
   sectorOptions,
-  ownerOptions,
+  ownerFilterOptions,
 }: JobsToolbarProps) {
-  const jobOwnerFilterOptions = [
-    { label: "All owners", value: "All owners" },
-    ...ownerOptions.map((owner) => ({ label: owner.name, value: owner.name })),
-    { label: "Unassigned", value: "Unassigned" },
-  ];
-
   const jobSectorFilterOptions = [
     "All sectors",
     ...sectorOptions.map((sector) => sector.name),
@@ -73,7 +68,7 @@ export function JobsToolbar({
       </FilterSelect>
 
       <FilterSelect value={ownerValue} onChange={onOwnerChange} label="Owner">
-        {jobOwnerFilterOptions.map((option) => (
+        {ownerFilterOptions.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>

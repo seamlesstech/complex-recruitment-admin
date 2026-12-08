@@ -7,11 +7,16 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/admin/table";
-import type { Job } from "@/lib/mock/types";
+import type { Job } from "@/lib/domain/types";
 import { OwnerDisplay } from "@/components/admin/OwnerDisplay";
 import { RowActionMenu } from "./RowActionMenu";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { isOperationalRole, resolveRecordAccess } from "@/lib/permissions/staff";
 
 export function JobsTable({ jobs }: { jobs: Job[] }) {
+  const { id, role } = useCurrentUser();
+  // A Viewer has no vacancy editor: no row actions, no actions column and no hover highlight.
+  const showActions = isOperationalRole(role);
   return (
     <div className="rounded-lg border border-surface-secondary bg-card p-4">
       <Table minWidthClassName="min-w-[920px]">
@@ -28,13 +33,15 @@ export function JobsTable({ jobs }: { jobs: Job[] }) {
           </TableHeaderCell>
           <TableHeaderCell>Closing</TableHeaderCell>
           <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell className="w-10">
-            <span className="sr-only">Actions</span>
-          </TableHeaderCell>
+          {showActions ? (
+            <TableHeaderCell className="w-10">
+              <span className="sr-only">Actions</span>
+            </TableHeaderCell>
+          ) : null}
         </TableHead>
         <TableBody>
           {jobs.map((job) => (
-            <TableRow key={job.id}>
+            <TableRow key={job.id} interactive={showActions}>
               <TableCell className="whitespace-nowrap">
                 <div className="flex flex-col">
                   <span className="font-semibold text-fg">{job.title}</span>
@@ -90,9 +97,20 @@ export function JobsTable({ jobs }: { jobs: Job[] }) {
               <TableCell className="whitespace-nowrap">
                 <StatusBadge status={job.status} />
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right">
-                <RowActionMenu status={job.status} jobId={job.id} />
-              </TableCell>
+              {showActions ? (
+                <TableCell className="whitespace-nowrap text-right">
+                  <RowActionMenu
+                    status={job.status}
+                    jobId={job.id}
+                    canEdit={
+                      resolveRecordAccess({ id, role }, "jobs", {
+                        ownerId: job.ownerId,
+                        liveVacancy: job.status === "Open" && job.publishOnWebsite,
+                      }).canEdit
+                    }
+                  />
+                </TableCell>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>

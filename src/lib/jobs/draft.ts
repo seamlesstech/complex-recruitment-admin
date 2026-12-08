@@ -80,7 +80,7 @@ export const payTypeOptions: PayType[] = [
  * default; src/app/(admin)/jobs/new/page.tsx overrides it to the creating
  * profile's real id.
  */
-export const initialJobDraft: JobDraft = {
+export const emptyJobDraft: JobDraft = {
   title: "",
   sector: "",
   client: "",

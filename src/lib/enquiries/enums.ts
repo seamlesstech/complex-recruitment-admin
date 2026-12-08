@@ -1,4 +1,4 @@
-import type { EnquiryStatus, EnquiryType } from "@/lib/mock/types";
+import type { EnquiryStatus, EnquiryType } from "@/lib/domain/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**

@@ -2,8 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { UUID_PATTERN } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
-import type { NoteRecord } from "@/lib/mock/detail-shared";
-import type { Candidate, CandidateApplication } from "@/lib/mock/types";
+import type { NoteRecord } from "@/lib/domain/detail";
+import type { Candidate, CandidateApplication } from "@/lib/domain/types";
 import { applicationStatusFromDb } from "@/lib/applications/enums";
 import { documentFileType } from "@/lib/documents/labels";
 import {
@@ -437,7 +437,8 @@ export async function getCandidateForDetail(id: string): Promise<CandidateDetail
 export async function updateCandidateAvailabilityAndOwner(
   id: string,
   availabilityUi: Candidate["availability"],
-  ownerId: string | null,
+  /** undefined keeps the current owner (Phase 5D: non-administrators never change it here). */
+  ownerId: string | null | undefined,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
 
@@ -449,7 +450,7 @@ export async function updateCandidateAvailabilityAndOwner(
     .from("candidates")
     .update({
       availability: availabilityToDb[availabilityUi],
-      owner_id: ownerId,
+      ...(ownerId === undefined ? {} : { owner_id: ownerId }),
     })
     .eq("id", id)
     .is("archived_at", null)

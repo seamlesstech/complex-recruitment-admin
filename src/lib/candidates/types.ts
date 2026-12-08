@@ -1,5 +1,5 @@
-import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/mock/detail-shared";
-import type { Candidate, CandidateApplication } from "@/lib/mock/types";
+import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/domain/detail";
+import type { Candidate, CandidateApplication } from "@/lib/domain/types";
 import type { DocumentsAccess } from "@/lib/documents/access-state";
 
 /** id + display label — the only shape the toolbar/editor <select>s need. */

@@ -1,9 +1,9 @@
+import type { ReactNode } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import { FormField } from "@/components/admin/forms/FormField";
 import { SelectInput } from "@/components/admin/forms/SelectInput";
 import { applicationStatuses } from "@/lib/applications/enums";
-import type { OptionItem } from "@/lib/applications/types";
-import type { ApplicationStatus } from "@/lib/mock/types";
+import type { ApplicationStatus } from "@/lib/domain/types";
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
@@ -17,10 +17,10 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 interface ApplicationDetailSidebarProps {
   status: ApplicationStatus;
   onStatusChange: (status: ApplicationStatus) => void;
-  /** Real profile id, or "" for Unassigned. */
-  ownerId: string;
-  onOwnerChange: (ownerId: string) => void;
-  ownerOptions: OptionItem[];
+  /** The ownership block (OwnershipField). */
+  ownership: ReactNode;
+  /** Phase 5D: false renders the record read-only (no editable controls, no Save). */
+  canEdit: boolean;
   applicationReference: string;
   appliedAt: string;
   source: string;
@@ -35,9 +35,8 @@ interface ApplicationDetailSidebarProps {
 export function ApplicationDetailSidebar({
   status,
   onStatusChange,
-  ownerId,
-  onOwnerChange,
-  ownerOptions,
+  ownership,
+  canEdit,
   applicationReference,
   appliedAt,
   source,
@@ -50,6 +49,7 @@ export function ApplicationDetailSidebar({
 }: ApplicationDetailSidebarProps) {
   return (
     <aside className="flex flex-col gap-5 rounded-lg border border-surface-secondary bg-card p-5 xl:sticky xl:top-[76px]">
+      {canEdit ? (
       <FormField label="Application status" htmlFor="application-status">
         <SelectInput
           id="application-status"
@@ -65,23 +65,11 @@ export function ApplicationDetailSidebar({
           ))}
         </SelectInput>
       </FormField>
+      ) : (
+        <SummaryRow label="Application status" value={status} />
+      )}
 
-      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">
-        <FormField label="Assigned recruiter" htmlFor="application-owner">
-          <SelectInput
-            id="application-owner"
-            value={ownerId}
-            onChange={(event) => onOwnerChange(event.target.value)}
-          >
-            <option value="">Unassigned</option>
-            {ownerOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
-      </div>
+      <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">{ownership}</div>
 
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         <span className="mb-1 text-sm font-medium text-fg">
@@ -94,6 +82,7 @@ export function ApplicationDetailSidebar({
         <SummaryRow label="Candidate" value={candidateReference} />
       </div>
 
+      {canEdit ? (
       <div className="flex flex-col gap-2 border-t border-surface-secondary pt-5">
         {saveError ? (
           <div
@@ -119,6 +108,7 @@ export function ApplicationDetailSidebar({
           {isSaving ? "Saving…" : "Save changes"}
         </button>
       </div>
+      ) : null}
     </aside>
   );
 }

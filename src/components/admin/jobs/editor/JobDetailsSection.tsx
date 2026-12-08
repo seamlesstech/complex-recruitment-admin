@@ -8,7 +8,7 @@ import { TextInput } from "@/components/admin/forms/TextInput";
 import { SelectInput } from "@/components/admin/forms/SelectInput";
 import { createEmployerAction } from "@/lib/jobs/actions";
 import type { OptionItem } from "@/lib/jobs/types";
-import type { JobDraftSectionProps } from "@/lib/mock/job-editor";
+import type { JobDraftSectionProps } from "@/lib/jobs/draft";
 import { useToast } from "@/components/ui/Toast";
 
 const CREATE_EMPLOYER_VALUE = "__create_employer__";

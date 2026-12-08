@@ -10,6 +10,7 @@ import {
   bottomNavItems,
   mainNavItems,
   managementNavItems,
+  visibleNavItems,
   type NavItem,
 } from "./nav-config";
 import { useCurrentUser } from "./CurrentUserProvider";
@@ -79,7 +80,10 @@ function NavSection({
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const [accountOpen, setAccountOpen] = useState(false);
-  const { displayName, initials, roleLabel } = useCurrentUser();
+  const { displayName, initials, roleLabel, role } = useCurrentUser();
+  const main = visibleNavItems(mainNavItems, role);
+  const management = visibleNavItems(managementNavItems, role);
+  const bottom = visibleNavItems(bottomNavItems, role);
 
   return (
     <>
@@ -113,14 +117,12 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           aria-label="Main navigation"
           className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-6"
         >
-          <NavSection label="Main" items={mainNavItems} pathname={pathname} />
-          <NavSection
-            label="Management"
-            items={managementNavItems}
-            pathname={pathname}
-          />
+          <NavSection label="Main" items={main} pathname={pathname} />
+          {management.length > 0 ? (
+            <NavSection label="Management" items={management} pathname={pathname} />
+          ) : null}
           <div className="mt-auto flex flex-col gap-0.5 pt-6">
-            <NavSection items={bottomNavItems} pathname={pathname} />
+            <NavSection items={bottom} pathname={pathname} />
           </div>
         </nav>
 
@@ -128,11 +130,11 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           {accountOpen ? (
             <div className="absolute inset-x-3 bottom-[calc(100%+4px)] overflow-hidden rounded-md border border-white/10 bg-sidebar shadow-lg">
               <Link
-                href="/settings"
+                href="/settings?section=profile"
                 onClick={() => setAccountOpen(false)}
                 className="block w-full px-3 py-2 text-left text-sm text-white/70 hover:bg-white/5 hover:text-white"
               >
-                Profile settings
+                My profile
               </Link>
               <form action={signOutAction}>
                 <button
@@ -148,6 +150,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
             type="button"
             onClick={() => setAccountOpen((open) => !open)}
             aria-expanded={accountOpen}
+            aria-label="Account menu"
             className="flex w-full items-center gap-3 rounded-md p-2 text-left transition-colors duration-150 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
           >
             <Avatar initials={initials} size="sm" />

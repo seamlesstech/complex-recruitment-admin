@@ -1,11 +1,13 @@
+import { requireActiveProfile } from "@/lib/auth/profile";
 import { getStaffRequests } from "@/lib/staff-requests/queries";
-import { getAssignableOwnerOptions, getSectorOptions } from "@/lib/lookups/queries";
+import { getSectorOptions, ownerOptionsFor } from "@/lib/lookups/queries";
 import { StaffRequestsPageClient } from "@/components/admin/staff-requests/StaffRequestsPageClient";
 
 export default async function StaffRequestsPage() {
+  const profile = await requireActiveProfile();
   const [staffRequests, ownerOptions, sectorOptions] = await Promise.all([
     getStaffRequests(),
-    getAssignableOwnerOptions(),
+    ownerOptionsFor(profile.role),
     getSectorOptions(),
   ]);
 

@@ -20,8 +20,13 @@ import type {
   EnquiryRelatedRecord,
   OptionItem,
 } from "@/lib/enquiries/types";
-import type { EnquiryStatus } from "@/lib/mock/types";
+import type { EnquiryStatus } from "@/lib/domain/types";
 import { useToast } from "@/components/ui/Toast";
+import { OwnershipField } from "@/components/admin/detail/OwnershipField";
+import { ClaimBanner } from "@/components/admin/detail/ClaimBanner";
+import { useRecordFreshness } from "@/components/admin/detail/useRecordFreshness";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { resolveRecordAccess } from "@/lib/permissions/staff";
 
 function relatedRecordLabel(relatedRecord: EnquiryRelatedRecord): string {
   if (relatedRecord?.type === "staff-request") return "Staff Request";
@@ -38,6 +43,9 @@ export function EnquiryDetailView({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { refreshAfterFailure } = useRecordFreshness();
+  const currentUser = useCurrentUser();
+  const access = resolveRecordAccess(currentUser, "enquiries", { ownerId: detail.ownerId });
   const { enquiry, relatedRecord, notes, activity } = detail;
   const isConverted = enquiry.status === "Converted";
 
@@ -72,6 +80,7 @@ export function EnquiryDetailView({
     if (!result.ok) {
       setSaveError(result.error);
       showToast("error", result.error);
+      refreshAfterFailure();
       return;
     }
     setShowSaveFeedback(true);
@@ -80,7 +89,10 @@ export function EnquiryDetailView({
   }
 
   async function handleAddNote(text: string) {
-    return addEnquiryNoteAction(enquiry.id, text);
+    const result = await addEnquiryNoteAction(enquiry.id, text);
+    // A refused note usually means access changed: re-read so restricted notes are not left on screen.
+    if (!result.ok) refreshAfterFailure();
+    return result;
   }
 
   const supportingContext = enquiry.company
@@ -113,6 +125,8 @@ export function EnquiryDetailView({
         </div>
       </div>
 
+      <ClaimBanner module="enquiries" recordId={enquiry.id} access={access} />
+
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <ContactSection enquiry={enquiry} />
@@ -122,6 +136,8 @@ export function EnquiryDetailView({
             entityId={enquiry.id}
             initialNotes={notes}
             onAddNote={handleAddNote}
+            visibility={access.notes}
+            canAddNote={access.canAddNote}
           />
           <ActivitySection activity={activity} />
         </div>
@@ -129,9 +145,22 @@ export function EnquiryDetailView({
         <EnquiryDetailSidebar
           status={status}
           onStatusChange={handleStatusChange}
-          ownerId={ownerId}
-          onOwnerChange={handleOwnerChange}
-          ownerOptions={ownerOptions}
+          ownership={
+            <OwnershipField
+              module="enquiries"
+              recordId={enquiry.id}
+              access={access}
+              ownerId={detail.ownerId}
+              ownerName={enquiry.owner}
+              label="Assigned owner"
+              selectId="enquiry-owner"
+              draftOwnerId={ownerId}
+              onDraftOwnerChange={handleOwnerChange}
+              ownerOptions={ownerOptions}
+            />
+          }
+          canEdit={access.canEdit}
+          canReassign={access.canReassign}
           isConverted={isConverted}
           reference={enquiry.reference}
           receivedAt={enquiry.receivedAt}

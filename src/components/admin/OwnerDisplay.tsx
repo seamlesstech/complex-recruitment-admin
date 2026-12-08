@@ -1,7 +1,5 @@
 import { Avatar } from "@/components/admin/Avatar";
-
-/** Shown to a Viewer, who may see whether a record is assigned but not to whom (Phase 5C). */
-const ASSIGNED_ONLY = "Assigned";
+import { VIEWER_ASSIGNED_LABEL } from "@/lib/viewer/labels";
 
 function initialsFor(name: string) {
   return name
@@ -17,7 +15,8 @@ export function OwnerDisplay({ owner }: { owner: string | null }) {
     return <span className="text-fg-muted">Unassigned</span>;
   }
 
-  if (owner === ASSIGNED_ONLY) {
+  // A Viewer may see whether a record is assigned, never to whom (Phase 5C): no name, no avatar.
+  if (owner === VIEWER_ASSIGNED_LABEL) {
     return <span className="text-fg">Assigned</span>;
   }
 

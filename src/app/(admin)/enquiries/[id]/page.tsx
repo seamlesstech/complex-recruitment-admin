@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { EnquiryDetailView } from "@/components/admin/enquiries/detail/EnquiryDetailView";
+import { RecordNotFound } from "@/components/admin/states/StatePanel";
 import { getEnquiryForDetail } from "@/lib/enquiries/queries";
 import { getAssignableOwnerOptions } from "@/lib/lookups/queries";
 import { RestrictedDetail } from "@/components/admin/RestrictedDetail";
@@ -21,21 +21,9 @@ export default async function EnquiryDetailPage({
   ]);
 
   if (!detail) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-surface-secondary bg-card px-6 py-20 text-center">
-        <p className="text-sm font-semibold text-fg">Enquiry not found</p>
-        <p className="text-sm text-fg-muted">
-          The enquiry you&rsquo;re looking for could not be found.
-        </p>
-        <Link
-          href="/enquiries"
-          className="mt-2 rounded text-sm font-medium text-complex-red outline-none transition-colors duration-150 hover:text-complex-red/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
-        >
-          Back to enquiries
-        </Link>
-      </div>
-    );
+    return <RecordNotFound noun="enquiry" backHref="/enquiries" backLabel="Back to enquiries" />;
   }
 
-  return <EnquiryDetailView detail={detail} ownerOptions={ownerOptions} />;
+  // Keyed on the owner so local form state restarts from the database after a claim, release or reassignment.
+  return <EnquiryDetailView key={detail.ownerId ?? "unassigned"} detail={detail} ownerOptions={ownerOptions} />;
 }

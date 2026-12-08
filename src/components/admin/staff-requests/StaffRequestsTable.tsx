@@ -1,7 +1,9 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import Link from "next/link";
+import { RecordLink } from "@/components/admin/RecordLink";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { canOpenRecordDetail } from "@/lib/permissions/staff";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { OwnerDisplay } from "@/components/admin/OwnerDisplay";
@@ -14,7 +16,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/admin/table";
-import type { StaffRequest } from "@/lib/mock/types";
+import type { StaffRequest } from "@/lib/domain/types";
 
 /** Elements that should handle their own clicks instead of triggering row navigation. */
 const INTERACTIVE_SELECTOR = "a, button, input, select, textarea";
@@ -25,6 +27,9 @@ export function StaffRequestsTable({
   requests: StaffRequest[];
 }) {
   const router = useRouter();
+  // Phase 5D: a Viewer has no detail pages, so their rows are plain (no link, arrow, hover or pointer).
+  const { role } = useCurrentUser();
+  const linkRows = canOpenRecordDetail(role);
 
   function handleRowClick(
     event: MouseEvent<HTMLTableRowElement>,
@@ -50,21 +55,25 @@ export function StaffRequestsTable({
           <TableHeaderCell>Owner</TableHeaderCell>
           <TableHeaderCell>Filled</TableHeaderCell>
           <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell className="w-8">
-            <span className="sr-only">Open</span>
-          </TableHeaderCell>
+          {linkRows ? (
+            <TableHeaderCell className="w-8">
+              <span className="sr-only">Open</span>
+            </TableHeaderCell>
+          ) : null}
         </TableHead>
         <TableBody>
           {requests.map((request) => (
             <TableRow
               key={request.id}
-              onClick={(event) => handleRowClick(event, request.id)}
-              className="group cursor-pointer"
+              onClick={linkRows ? (event) => handleRowClick(event, request.id) : undefined}
+              className={linkRows ? "group cursor-pointer" : undefined}
+              interactive={linkRows}
             >
               <TableCell className="whitespace-nowrap">
-                <Link
+                <RecordLink
                   href={`/staff-requests/${request.id}`}
-                  className="flex flex-col rounded outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red"
+                  enabled={linkRows}
+                  className="flex flex-col"
                 >
                   <span className="font-semibold text-fg group-hover:text-complex-red">
                     {request.client}
@@ -72,7 +81,7 @@ export function StaffRequestsTable({
                   <span className="text-xs text-fg-muted">
                     {request.reference}
                   </span>
-                </Link>
+                </RecordLink>
               </TableCell>
               <TableCell className="whitespace-nowrap text-fg">
                 {request.quantityRequired} {request.requirementTitle}
@@ -121,13 +130,15 @@ export function StaffRequestsTable({
               <TableCell className="whitespace-nowrap">
                 <StatusBadge status={request.status} />
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right">
-                <ChevronRight
-                  size={16}
-                  className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
-                  aria-hidden="true"
-                />
-              </TableCell>
+              {linkRows ? (
+                <TableCell className="whitespace-nowrap text-right">
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto text-fg-muted/60 transition-colors duration-150 group-hover:text-fg-muted"
+                    aria-hidden="true"
+                  />
+                </TableCell>
+              ) : null}
             </TableRow>
           ))}
         </TableBody>

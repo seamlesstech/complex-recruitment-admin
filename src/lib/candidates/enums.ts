@@ -1,4 +1,4 @@
-import type { CandidateAvailability } from "@/lib/mock/types";
+import type { CandidateAvailability } from "@/lib/domain/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**

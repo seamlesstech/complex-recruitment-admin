@@ -52,7 +52,12 @@ export function resolveApplicationDocumentsAccess(
   if (ADMIN_TIER.has(viewer.role)) return { level: "full" };
   if (viewer.role !== "recruiter") return { level: "none" };
   if (viewer.candidateOwnerId === viewer.profileId) return { level: "full" };
-  return { level: "limited", unassigned: viewer.applicationOwnerId === null };
+  // The claim hint is offered only when a claim is actually possible: the Phase 5B rule refuses a Recruiter's
+  // claim on an application whose candidate is assigned to someone else.
+  return {
+    level: "limited",
+    unassigned: viewer.applicationOwnerId === null && viewer.candidateOwnerId === null,
+  };
 }
 
 /** True when the version numbering / current-or-superseded wording may be shown. */
@@ -73,7 +78,7 @@ export function emptyDocumentsMessage(access: DocumentsAccess): string {
       return "Documents are not available for your role.";
     case "limited":
       return access.unassigned
-        ? "No documents are available to you on this record. Assign it to yourself under Assigned recruiter and save to see any documents connected to it."
+        ? "No documents are available to you on this record. Use Assign to me at the top of this record to take it and see any documents connected to it."
         : "No documents are available to you on this record. Documents are visible to the assigned recruiter and administrators.";
   }
 }

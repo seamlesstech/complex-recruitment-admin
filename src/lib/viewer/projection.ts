@@ -7,7 +7,8 @@ import { isMissingRelationError, type PgErrorShape } from "@/lib/supabase/missin
  * migration is applied) or a query is denied, the Viewer sees an empty, restricted page, never personal
  * data. Any other database error is reported as a failure, never silently turned into a different query.
  */
-export const VIEWER_ASSIGNED_LABEL = "Assigned";
+import { VIEWER_ASSIGNED_LABEL } from "./labels";
+export { VIEWER_ASSIGNED_LABEL };
 
 export function viewerRows<T>(
   result: { data: T[] | null; error: PgErrorShape | null },

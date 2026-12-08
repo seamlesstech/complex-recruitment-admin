@@ -46,8 +46,13 @@ test("application page: an assigned application without candidate ownership is l
     resolveApplicationDocumentsAccess({ role: "recruiter", profileId: ME, applicationOwnerId: ME, candidateOwnerId: OTHER }),
     { level: "limited", unassigned: false },
   );
+  // Phase 5D: no claim hint when the Phase 5B rule would refuse the claim (candidate assigned to someone else).
   assert.deepEqual(
     resolveApplicationDocumentsAccess({ role: "recruiter", profileId: ME, applicationOwnerId: null, candidateOwnerId: OTHER }),
+    { level: "limited", unassigned: false },
+  );
+  assert.deepEqual(
+    resolveApplicationDocumentsAccess({ role: "recruiter", profileId: ME, applicationOwnerId: null, candidateOwnerId: null }),
     { level: "limited", unassigned: true },
   );
 });
@@ -76,7 +81,7 @@ test("empty-state wording: distinct for none / limited / full, and identical for
   assert.equal(new Set([full, none, elsewhere, unassigned]).size, 4);
   assert.match(full, /No documents on file/);
   assert.match(none, /not available for your role/);
-  assert.match(unassigned, /Assigned recruiter/);
+  assert.match(unassigned, /at the top of this record/);
   assert.match(elsewhere, /assigned recruiter and administrators/);
 });
 

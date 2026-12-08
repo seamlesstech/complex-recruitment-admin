@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import { FilterSelect } from "@/components/admin/FilterSelect";
 import { enquiryStatuses, enquiryTypes } from "@/lib/enquiries/enums";
-import type { OptionItem } from "@/lib/enquiries/types";
+import type { OwnerFilterOption } from "@/lib/lists/owner-filter";
 
 const enquiryStatusFilterOptions = ["All statuses", ...enquiryStatuses];
 const enquiryTypeFilterOptions = ["All types", ...enquiryTypes];
@@ -18,9 +18,8 @@ interface EnquiriesToolbarProps {
   resultCount: number;
   hasActiveFilters: boolean;
   onReset: () => void;
-  /** Real active `profiles` — only `.name` is used (enquiries are filtered
-   * by the already-resolved owner name string, same as the other lists). */
-  ownerOptions: OptionItem[];
+  /** Phase 5D: named owners for staff who may see them; All records / Assigned / Unassigned for a Viewer. */
+  ownerFilterOptions: OwnerFilterOption[];
 }
 
 export function EnquiriesToolbar({
@@ -35,14 +34,8 @@ export function EnquiriesToolbar({
   resultCount,
   hasActiveFilters,
   onReset,
-  ownerOptions,
+  ownerFilterOptions,
 }: EnquiriesToolbarProps) {
-  const ownerFilterOptions = [
-    { label: "All owners", value: "All owners" },
-    ...ownerOptions.map((owner) => ({ label: owner.name, value: owner.name })),
-    { label: "Unassigned", value: "Unassigned" },
-  ];
-
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="relative">

@@ -3,7 +3,7 @@ import type {
   EnquiryStatus,
   JobStatus,
   StaffRequestStatus,
-} from "@/lib/mock/types";
+} from "@/lib/domain/types";
 
 type Status = ApplicationStatus | StaffRequestStatus | JobStatus | EnquiryStatus;
 

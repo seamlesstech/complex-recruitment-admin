@@ -1,5 +1,5 @@
-import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/mock/detail-shared";
-import type { Application, CandidateApplication } from "@/lib/mock/types";
+import type { ActivityItem, DocumentRecord, NoteRecord } from "@/lib/domain/detail";
+import type { Application, CandidateApplication } from "@/lib/domain/types";
 import type { DocumentsAccess } from "@/lib/documents/access-state";
 
 export type { OptionItem } from "@/lib/candidates/types";
@@ -29,6 +29,8 @@ export interface ApplicationDetailData {
   /** Raw owner profile id (null = Unassigned) — the editable rail needs the
    * real id to persist a change; `application.owner` is only the name. */
   ownerId: string | null;
+  /** The candidate's owner (null = unassigned): the Phase 5B claim rule depends on it. */
+  candidateOwnerId: string | null;
   /** Date + time of submission, for the page header. */
   submittedLabel: string;
   source: string;

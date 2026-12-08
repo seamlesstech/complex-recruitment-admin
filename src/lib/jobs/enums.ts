@@ -4,9 +4,9 @@ import type {
   PayType,
   WorkPattern,
   WorkplaceType,
-} from "@/lib/mock/job-editor";
-import { formatPayPreview } from "@/lib/mock/job-editor";
-import type { JobStatus } from "@/lib/mock/types";
+} from "@/lib/jobs/draft";
+import { formatPayPreview } from "@/lib/jobs/draft";
+import type { JobStatus } from "@/lib/domain/types";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**

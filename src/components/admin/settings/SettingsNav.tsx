@@ -5,6 +5,12 @@ interface SettingsNavItem {
   label: string;
 }
 
+export const SETTINGS_SECTIONS: readonly SettingsSection[] = ["profile", "appearance", "notifications", "security"];
+
+export function isSettingsSection(value: unknown): value is SettingsSection {
+  return typeof value === "string" && (SETTINGS_SECTIONS as readonly string[]).includes(value);
+}
+
 const settingsNavItems: SettingsNavItem[] = [
   { key: "profile", label: "My profile" },
   { key: "appearance", label: "Appearance" },
@@ -15,15 +21,17 @@ const settingsNavItems: SettingsNavItem[] = [
 interface SettingsNavProps {
   active: SettingsSection;
   onChange: (section: SettingsSection) => void;
+  /** Sections this member has (a Viewer has no notifications). */
+  sections: readonly SettingsSection[];
 }
 
-export function SettingsNav({ active, onChange }: SettingsNavProps) {
+export function SettingsNav({ active, onChange, sections }: SettingsNavProps) {
   return (
     <nav
       aria-label="Settings sections"
       className="flex flex-row flex-wrap gap-1.5 lg:flex-col lg:gap-0.5"
     >
-      {settingsNavItems.map((item) => {
+      {settingsNavItems.filter((item) => sections.includes(item.key)).map((item) => {
         const isActive = item.key === active;
         return (
           <button

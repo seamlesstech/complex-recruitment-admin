@@ -5,7 +5,7 @@ import {
   employmentTypeOptions,
   workPatternOptions,
   type JobDraftSectionProps,
-} from "@/lib/mock/job-editor";
+} from "@/lib/jobs/draft";
 import { PayFields } from "./PayFields";
 
 export function EmploymentPaySection(props: JobDraftSectionProps) {

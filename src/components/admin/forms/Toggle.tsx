@@ -3,13 +3,14 @@ interface ToggleProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }
 
-export function Toggle({ id, label, checked, onChange }: ToggleProps) {
+export function Toggle({ id, label, checked, onChange, disabled = false }: ToggleProps) {
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-center justify-between gap-3"
+      className={`flex items-center justify-between gap-3 ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
     >
       <span className="text-sm text-fg">{label}</span>
       <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
@@ -18,6 +19,7 @@ export function Toggle({ id, label, checked, onChange }: ToggleProps) {
           type="checkbox"
           role="switch"
           checked={checked}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
           className="peer sr-only"
         />

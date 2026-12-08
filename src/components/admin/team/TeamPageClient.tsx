@@ -11,8 +11,9 @@ import { TeamToolbar } from "@/components/admin/team/TeamToolbar";
 import { TeamTable } from "@/components/admin/team/TeamTable";
 import { InviteTeamMemberModal } from "@/components/admin/team/InviteTeamMemberModal";
 import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
-import type { TeamMember, TeamMemberStatus } from "@/lib/mock/types";
+import type { TeamMember, TeamMemberStatus } from "@/lib/domain/types";
 import type { TeamRoleSummary, TeamWorkload } from "@/lib/team/types";
+import { canInviteStaff, teamViewFor } from "@/lib/permissions/staff";
 
 type TeamStatusFilter = "All" | TeamMemberStatus;
 
@@ -39,7 +40,10 @@ export function TeamPageClient({
   const [search, setSearch] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
 
-  const canManageTeam = currentUser.role === "super_admin";
+  // Phase 5D: one place decides what this role sees. Invitations stay a Super Admin workflow (the server
+  // action checks again); there are no role, disable or delete controls here (Phase 5E).
+  const canManageTeam = canInviteStaff(currentUser.role);
+  const view = teamViewFor(currentUser.role);
 
   const summaryCounts = useMemo(
     () => ({
@@ -51,12 +55,16 @@ export function TeamPageClient({
     [teamMembers],
   );
 
-  const summaryItems: SummaryFilterItem<TeamStatusFilter>[] = [
-    { value: "All", label: "All", count: summaryCounts.all },
-    { value: "Active", label: "Active", count: summaryCounts.active },
-    { value: "Invited", label: "Invited", count: summaryCounts.invited },
-    { value: "Disabled", label: "Disabled", count: summaryCounts.disabled },
-  ];
+  // A Recruiter's directory holds Active colleagues only, so Invited / Disabled filters would always be empty.
+  const summaryItems: SummaryFilterItem<TeamStatusFilter>[] =
+    view === "full"
+      ? [
+          { value: "All", label: "All", count: summaryCounts.all },
+          { value: "Active", label: "Active", count: summaryCounts.active },
+          { value: "Invited", label: "Invited", count: summaryCounts.invited },
+          { value: "Disabled", label: "Disabled", count: summaryCounts.disabled },
+        ]
+      : [];
 
   const filteredMembers = teamMembers.filter((member) => {
     if (statusFilter !== "All" && member.status !== statusFilter) {
@@ -100,7 +108,11 @@ export function TeamPageClient({
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Team</h1>
           <p className="text-sm text-fg-muted">
-            Review team access, roles and operational ownership.
+            {view === "full"
+              ? "Review team access, roles and operational ownership."
+              : view === "colleagues"
+                ? "Your active colleagues and the open work each of them owns."
+                : "Team totals by role, and your own account."}
           </p>
         </div>
         {canManageTeam ? (
@@ -137,11 +149,28 @@ export function TeamPageClient({
         </section>
       ) : null}
 
-      <SummaryFilters
-        items={summaryItems}
-        active={statusFilter}
-        onChange={setStatusFilter}
-      />
+      {view === "summary" ? (
+        <section aria-labelledby="your-account-title" className="flex flex-col gap-3">
+          <h2 id="your-account-title" className="text-sm font-semibold text-fg">
+            Your account
+          </h2>
+          <TeamTable
+            members={teamMembers.filter((member) => member.id === currentUser.id)}
+            currentUserId={currentUser.id}
+            workloadByMemberId={workloadByMemberId}
+            canManageTeam={false}
+            showWorkload={false}
+          />
+        </section>
+      ) : (
+        <>
+      {summaryItems.length > 0 ? (
+        <SummaryFilters
+          items={summaryItems}
+          active={statusFilter}
+          onChange={setStatusFilter}
+        />
+      ) : null}
 
       <TeamToolbar
         search={search}
@@ -153,6 +182,7 @@ export function TeamPageClient({
         resultCount={filteredMembers.length}
         hasActiveFilters={hasActiveFilters}
         onReset={handleReset}
+        showStatusFilter={view === "full"}
       />
 
       {filteredMembers.length > 0 ? (
@@ -169,8 +199,10 @@ export function TeamPageClient({
           onReset={handleReset}
         />
       )}
+        </>
+      )}
 
-      {inviteOpen ? <InviteTeamMemberModal onClose={() => setInviteOpen(false)} /> : null}
+      {inviteOpen && canManageTeam ? <InviteTeamMemberModal onClose={() => setInviteOpen(false)} /> : null}
     </div>
   );
 }

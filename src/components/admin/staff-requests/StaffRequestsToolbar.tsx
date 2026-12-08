@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { FilterSelect } from "@/components/admin/FilterSelect";
 import { staffRequestStatuses } from "@/lib/staff-requests/enums";
 import type { OptionItem } from "@/lib/staff-requests/types";
+import type { OwnerFilterOption } from "@/lib/lists/owner-filter";
 
 const staffRequestStatusFilterOptions = ["All statuses", ...staffRequestStatuses];
 
@@ -17,9 +18,8 @@ interface StaffRequestsToolbarProps {
   resultCount: number;
   hasActiveFilters: boolean;
   onReset: () => void;
-  /** Real active `profiles` — only `.name` is used (requests are filtered
-   * by the already-resolved owner name string, same as Candidates). */
-  ownerOptions: OptionItem[];
+  /** Phase 5D: named owners for staff who may see them; All records / Assigned / Unassigned for a Viewer. */
+  ownerFilterOptions: OwnerFilterOption[];
   /** Real active `sectors` — filtered by resolved sector name. */
   sectorOptions: OptionItem[];
 }
@@ -36,15 +36,9 @@ export function StaffRequestsToolbar({
   resultCount,
   hasActiveFilters,
   onReset,
-  ownerOptions,
+  ownerFilterOptions,
   sectorOptions,
 }: StaffRequestsToolbarProps) {
-  const jobOwnerFilterOptions = [
-    { label: "All owners", value: "All owners" },
-    ...ownerOptions.map((owner) => ({ label: owner.name, value: owner.name })),
-    { label: "Unassigned", value: "Unassigned" },
-  ];
-
   const jobSectorFilterOptions = [
     "All sectors",
     ...sectorOptions.map((sector) => sector.name),
@@ -76,7 +70,7 @@ export function StaffRequestsToolbar({
       </FilterSelect>
 
       <FilterSelect value={ownerValue} onChange={onOwnerChange} label="Owner">
-        {jobOwnerFilterOptions.map((option) => (
+        {ownerFilterOptions.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>

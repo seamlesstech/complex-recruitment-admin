@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
+import { isAdministrator } from "@/lib/permissions/staff";
 import { UUID_PATTERN } from "@/lib/format";
 import { isEnquiryStatus } from "./enums";
 import { addEnquiryNote, updateEnquiryStatusAndOwner } from "./queries";
@@ -23,7 +24,7 @@ export async function updateEnquiryDetailAction(
   status: unknown,
   ownerId: string | null,
 ): Promise<EnquiryMutationResult> {
-  await requireActiveProfile();
+  const profile = await requireActiveProfile();
 
   if (!UUID_PATTERN.test(enquiryId)) {
     return { ok: false, error: "This enquiry could not be found." };
@@ -35,7 +36,9 @@ export async function updateEnquiryDetailAction(
     return { ok: false, error: "The selected owner could not be found." };
   }
 
-  const result = await updateEnquiryStatusAndOwner(enquiryId, status, ownerId);
+  // Phase 5D: only administrators change the owner here; Recruiters claim/release (lib/ownership).
+  const owner = isAdministrator(profile.role) ? ownerId : undefined;
+  const result = await updateEnquiryStatusAndOwner(enquiryId, status, owner);
   if (result.ok) {
     revalidatePath(`/enquiries/${enquiryId}`);
     revalidatePath("/enquiries");

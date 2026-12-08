@@ -1,24 +1,27 @@
+import type { ReactNode } from "react";
 import { Info } from "lucide-react";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import { FormField } from "@/components/admin/forms/FormField";
-import { SelectInput } from "@/components/admin/forms/SelectInput";
 import { Toggle } from "@/components/admin/forms/Toggle";
-import type { OptionItem } from "@/lib/jobs/types";
-import type { JobStatus } from "@/lib/mock/types";
+import type { JobStatus } from "@/lib/domain/types";
 
 interface JobEditorSidebarProps {
   reference: string;
   status: JobStatus;
   applicationsCount: number;
   createdBy: string;
-  owner: string;
-  onOwnerChange: (owner: string) => void;
-  ownerOptions: OptionItem[];
+  /** Phase 5D: the ownership field (owner select for administrators; Assign to me / Release otherwise). */
+  ownership: ReactNode;
+  /** Phase 5D: false hides every action that would change the vacancy (the database would refuse it). */
+  canEdit: boolean;
+  /** Phase 5D: whether this user may publish / list the vacancy (an administrator or its own Recruiter). */
+  canPublish: boolean;
   publishOnWebsite: boolean;
   onPublishToggle: (value: boolean) => void;
   closingDate: string;
   feedback: "publish" | "draft" | "save" | null;
   primaryLabel: string;
+  /** Phase 5D: false when the primary action would publish and this user may not publish. */
+  showPrimary: boolean;
   onPrimary: () => void;
   showSaveDraft: boolean;
   onSaveDraft: () => void;
@@ -48,14 +51,15 @@ export function JobEditorSidebar({
   status,
   applicationsCount,
   createdBy,
-  owner,
-  onOwnerChange,
-  ownerOptions,
+  ownership,
+  canEdit,
+  canPublish,
   publishOnWebsite,
   onPublishToggle,
   closingDate,
   feedback,
   primaryLabel,
+  showPrimary,
   onPrimary,
   showSaveDraft,
   onSaveDraft,
@@ -71,7 +75,7 @@ export function JobEditorSidebar({
         <StatusBadge status={status} />
       </div>
 
-      {status === "Open" ? (
+      {!canEdit ? null : status === "Open" ? (
         <button
           type="button"
           onClick={onCloseJob}
@@ -83,8 +87,8 @@ export function JobEditorSidebar({
       ) : status === "Closed" ? (
         <div className="flex flex-col gap-2">
           <p className="rounded-md bg-surface px-3 py-2 text-xs text-fg-muted">
-            This job is closed — it no longer accepts applications and isn&apos;t
-            listed on the website.
+            This job is closed — it no longer accepts applications and
+            isn&apos;t listed on the website.
           </p>
           <button
             type="button"
@@ -98,20 +102,7 @@ export function JobEditorSidebar({
       ) : null}
 
       <div className="flex flex-col gap-1.5 border-t border-surface-secondary pt-5">
-        <FormField label="Assigned recruiter" htmlFor="job-owner">
-          <SelectInput
-            id="job-owner"
-            value={owner}
-            onChange={(event) => onOwnerChange(event.target.value)}
-          >
-            <option value="">Unassigned</option>
-            {ownerOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
+        {ownership}
       </div>
 
       <div className="flex flex-col gap-3 border-t border-surface-secondary pt-5">
@@ -121,10 +112,12 @@ export function JobEditorSidebar({
           label="List on website when published"
           checked={publishOnWebsite}
           onChange={onPublishToggle}
+          disabled={!canEdit || !canPublish}
         />
         <p className="text-xs text-fg-muted">
-          When published, this vacancy will be visible on the Complex
-          Recruitment website.
+          {canEdit && !canPublish
+            ? "Only the vacancy’s assigned recruiter or an administrator can publish it. Assign it to yourself to publish it."
+            : "When published, this vacancy will be visible on the Complex Recruitment website."}
         </p>
         <p className="text-xs text-fg-muted">
           Closing date: {closingDate || "No closing date"}
@@ -149,23 +142,29 @@ export function JobEditorSidebar({
           </div>
         ) : null}
 
-        <button
-          type="button"
-          onClick={onPrimary}
-          disabled={isSubmitting}
-          className="flex h-10 items-center justify-center rounded-md bg-complex-red text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {isSubmitting ? "Saving…" : primaryLabel}
-        </button>
-        {showSaveDraft ? (
-          <button
-            type="button"
-            onClick={onSaveDraft}
-            disabled={isSubmitting}
-            className="flex h-10 items-center justify-center rounded-md border border-surface-secondary bg-card text-sm font-medium text-fg transition-colors duration-150 hover:border-contrast hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {isSubmitting ? "Saving…" : "Save draft"}
-          </button>
+        {canEdit ? (
+          <>
+            {showPrimary ? (
+              <button
+                type="button"
+                onClick={onPrimary}
+                disabled={isSubmitting}
+                className="flex h-10 items-center justify-center rounded-md bg-complex-red text-sm font-medium text-white transition-colors duration-150 hover:bg-complex-red/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isSubmitting ? "Saving…" : primaryLabel}
+              </button>
+            ) : null}
+            {showSaveDraft ? (
+              <button
+                type="button"
+                onClick={onSaveDraft}
+                disabled={isSubmitting}
+                className="flex h-10 items-center justify-center rounded-md border border-surface-secondary bg-card text-sm font-medium text-fg transition-colors duration-150 hover:border-contrast hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isSubmitting ? "Saving…" : "Save draft"}
+              </button>
+            ) : null}
+          </>
         ) : null}
         <button
           type="button"
@@ -173,7 +172,7 @@ export function JobEditorSidebar({
           disabled={isSubmitting}
           className="flex h-9 items-center justify-center rounded-md text-sm font-medium text-fg-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-complex-red disabled:cursor-not-allowed disabled:opacity-70"
         >
-          Cancel
+          {canEdit ? "Cancel" : "Back to jobs"}
         </button>
       </div>
     </aside>

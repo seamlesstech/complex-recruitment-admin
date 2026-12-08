@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { SectionHeader } from "@/components/admin/SectionHeader";
-import type { AttentionItem } from "@/lib/mock/types";
+import type { AttentionItem } from "@/lib/domain/types";
 
 export function AttentionList({ items }: { items: AttentionItem[] }) {
   return (

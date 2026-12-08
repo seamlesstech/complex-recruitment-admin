@@ -4,8 +4,8 @@ import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import { assignmentRuleMessage } from "@/lib/team/assignment-errors";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
-import type { ActivityItem, NoteRecord } from "@/lib/mock/detail-shared";
-import type { StaffRequest, StaffRequestStatus, StaffRequestUrgency } from "@/lib/mock/types";
+import type { ActivityItem, NoteRecord } from "@/lib/domain/detail";
+import type { StaffRequest, StaffRequestStatus, StaffRequestUrgency } from "@/lib/domain/types";
 import {
   employmentTypeFromDb,
   formatPayForDisplay,
@@ -383,7 +383,8 @@ const PG_INSUFFICIENT_PRIVILEGE = "42501";
 export async function updateStaffRequestStatusOwnerUrgency(
   id: string,
   status: StaffRequestStatus,
-  ownerId: string | null,
+  /** undefined keeps the current owner. */
+  ownerId: string | null | undefined,
   urgency: StaffRequestUrgency,
 ): Promise<StaffRequestMutationResult> {
   const supabase = await createClient();
@@ -392,7 +393,7 @@ export async function updateStaffRequestStatusOwnerUrgency(
     .from("staff_requests")
     .update({
       status: staffRequestStatusToDb[status],
-      owner_id: ownerId,
+      ...(ownerId === undefined ? {} : { owner_id: ownerId }),
       urgency: staffRequestUrgencyToDb[urgency],
     })
     .eq("id", id)

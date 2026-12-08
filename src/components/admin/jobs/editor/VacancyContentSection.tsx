@@ -1,7 +1,7 @@
 import { FormSection } from "@/components/admin/forms/FormSection";
 import { FormField } from "@/components/admin/forms/FormField";
 import { TextArea } from "@/components/admin/forms/TextArea";
-import type { JobDraftSectionProps } from "@/lib/mock/job-editor";
+import type { JobDraftSectionProps } from "@/lib/jobs/draft";
 
 export function VacancyContentSection({
   draft,

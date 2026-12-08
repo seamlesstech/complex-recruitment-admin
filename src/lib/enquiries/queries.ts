@@ -4,8 +4,8 @@ import { isViewerSession } from "@/lib/auth/viewer-access";
 import { viewerCount, viewerOwner, viewerRows } from "@/lib/viewer/projection";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
-import type { ActivityItem, NoteRecord } from "@/lib/mock/detail-shared";
-import type { Enquiry, EnquiryStatus } from "@/lib/mock/types";
+import type { ActivityItem, NoteRecord } from "@/lib/domain/detail";
+import type { Enquiry, EnquiryStatus } from "@/lib/domain/types";
 import { availabilityFromDb } from "@/lib/candidates/enums";
 import { staffRequestStatusFromDb } from "@/lib/staff-requests/enums";
 import { formatDateTime, UUID_PATTERN } from "@/lib/format";
@@ -329,8 +329,15 @@ const PG_INSUFFICIENT_PRIVILEGE = "42501";
 export async function updateEnquiryStatusAndOwner(
   id: string,
   status: EnquiryStatus,
-  ownerId: string | null,
+  /** undefined keeps the current owner. */
+  ownerId: string | null | undefined,
 ): Promise<EnquiryMutationResult> {
+  const ownerChange = ownerId === undefined ? {} : { owner_id: ownerId };
+  // A converted enquiry's only editable field is its owner. Without an owner change there is nothing to
+  // write, and reporting "saved" for an empty update would be untrue.
+  if (status === "Converted" && ownerId === undefined) {
+    return { ok: false, error: "There are no changes to save on a converted enquiry." };
+  }
   const supabase = await createClient();
   const converted = enquiryStatusToDb.Converted;
 
@@ -338,12 +345,12 @@ export async function updateEnquiryStatusAndOwner(
     status === "Converted"
       ? supabase
           .from("enquiries")
-          .update({ owner_id: ownerId })
+          .update(ownerChange)
           .eq("id", id)
           .eq("status", converted)
       : supabase
           .from("enquiries")
-          .update({ status: enquiryStatusToDb[status], owner_id: ownerId })
+          .update({ status: enquiryStatusToDb[status], ...ownerChange })
           .eq("id", id)
           .neq("status", converted);
 

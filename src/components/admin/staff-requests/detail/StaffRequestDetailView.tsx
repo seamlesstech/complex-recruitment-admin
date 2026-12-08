@@ -17,8 +17,13 @@ import {
   updateStaffRequestDetailAction,
 } from "@/lib/staff-requests/actions";
 import type { OptionItem, StaffRequestDetailData } from "@/lib/staff-requests/types";
-import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/mock/types";
+import type { StaffRequestStatus, StaffRequestUrgency } from "@/lib/domain/types";
 import { useToast } from "@/components/ui/Toast";
+import { OwnershipField } from "@/components/admin/detail/OwnershipField";
+import { ClaimBanner } from "@/components/admin/detail/ClaimBanner";
+import { useRecordFreshness } from "@/components/admin/detail/useRecordFreshness";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { resolveRecordAccess } from "@/lib/permissions/staff";
 
 export function StaffRequestDetailView({
   detail,
@@ -29,6 +34,9 @@ export function StaffRequestDetailView({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { refreshAfterFailure } = useRecordFreshness();
+  const currentUser = useCurrentUser();
+  const access = resolveRecordAccess(currentUser, "staff-requests", { ownerId: detail.ownerId });
   const { request, contact, requirement, relatedJobs, notes, activity } = detail;
 
   const [status, setStatus] = useState<StaffRequestStatus>(request.status);
@@ -74,6 +82,7 @@ export function StaffRequestDetailView({
     if (!result.ok) {
       setSaveError(result.error);
       showToast("error", result.error);
+      refreshAfterFailure();
       return;
     }
     setShowSaveFeedback(true);
@@ -82,7 +91,10 @@ export function StaffRequestDetailView({
   }
 
   async function handleAddNote(text: string) {
-    return addStaffRequestNoteAction(request.id, text);
+    const result = await addStaffRequestNoteAction(request.id, text);
+    // A refused note usually means access changed: re-read so restricted notes are not left on screen.
+    if (!result.ok) refreshAfterFailure();
+    return result;
   }
 
   return (
@@ -123,6 +135,8 @@ export function StaffRequestDetailView({
         </div>
       </div>
 
+      <ClaimBanner module="staff-requests" recordId={request.id} access={access} />
+
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <RequestOverviewSection
@@ -140,6 +154,8 @@ export function StaffRequestDetailView({
             entityId={request.id}
             initialNotes={notes}
             onAddNote={handleAddNote}
+            visibility={access.notes}
+            canAddNote={access.canAddNote}
           />
           <ActivitySection activity={activity} />
         </div>
@@ -147,9 +163,21 @@ export function StaffRequestDetailView({
         <StaffRequestDetailSidebar
           status={status}
           onStatusChange={handleStatusChange}
-          ownerId={ownerId}
-          onOwnerChange={handleOwnerChange}
-          ownerOptions={ownerOptions}
+          ownership={
+            <OwnershipField
+              module="staff-requests"
+              recordId={request.id}
+              access={access}
+              ownerId={detail.ownerId}
+              ownerName={request.owner}
+              label="Assigned recruiter"
+              selectId="staff-request-owner"
+              draftOwnerId={ownerId}
+              onDraftOwnerChange={handleOwnerChange}
+              ownerOptions={ownerOptions}
+            />
+          }
+          canEdit={access.canEdit}
           urgency={urgency}
           onUrgencyChange={handleUrgencyChange}
           reference={request.reference}

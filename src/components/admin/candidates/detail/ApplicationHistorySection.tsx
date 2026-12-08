@@ -15,7 +15,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/admin/table";
-import type { CandidateApplication } from "@/lib/mock/types";
+import type { CandidateApplication } from "@/lib/domain/types";
 
 const INTERACTIVE_SELECTOR = "a, button, input, select, textarea";
 

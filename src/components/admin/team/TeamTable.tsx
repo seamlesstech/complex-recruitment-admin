@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/admin/table";
 import type { TeamWorkload } from "@/lib/team/types";
-import type { TeamMember } from "@/lib/mock/types";
+import type { TeamMember } from "@/lib/domain/types";
 import { resendInvitationAction } from "@/lib/team/actions";
 import { useToast } from "@/components/ui/Toast";
 import { TeamRoleBadge } from "./TeamRoleBadge";
@@ -151,6 +151,7 @@ export function TeamTable({
   currentUserId,
   workloadByMemberId,
   canManageTeam,
+  showWorkload = true,
 }: {
   members: TeamMember[];
   /**
@@ -164,15 +165,17 @@ export function TeamTable({
   workloadByMemberId: Record<string, TeamWorkload>;
   /** Super Admin only — gates the "Resend invitation" row action. */
   canManageTeam: boolean;
+  /** Phase 5D: false for a Viewer, who sees no per-person ownership. */
+  showWorkload?: boolean;
 }) {
   return (
     <div className="rounded-lg border border-surface-secondary bg-card p-4">
-      <Table minWidthClassName="min-w-[840px]">
+      <Table minWidthClassName={showWorkload ? "min-w-[840px]" : "min-w-[560px]"}>
         <TableHead>
           <TableHeaderCell>Member</TableHeaderCell>
           <TableHeaderCell>Role</TableHeaderCell>
           <TableHeaderCell>Status</TableHeaderCell>
-          <TableHeaderCell>Workload</TableHeaderCell>
+          {showWorkload ? <TableHeaderCell>Workload</TableHeaderCell> : null}
           <TableHeaderCell className="whitespace-nowrap">
             Last active
           </TableHeaderCell>
@@ -207,9 +210,11 @@ export function TeamTable({
               <TableCell className="whitespace-nowrap">
                 <TeamStatusBadge status={member.status} />
               </TableCell>
-              <TableCell>
-                <WorkloadCell workload={workloadByMemberId[member.id]} />
-              </TableCell>
+              {showWorkload ? (
+                <TableCell>
+                  <WorkloadCell workload={workloadByMemberId[member.id]} />
+                </TableCell>
+              ) : null}
               <TableCell className="whitespace-nowrap text-fg-muted">
                 {member.lastActive}
               </TableCell>

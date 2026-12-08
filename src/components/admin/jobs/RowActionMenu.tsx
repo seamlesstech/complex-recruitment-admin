@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MoreVertical } from "lucide-react";
-import type { JobStatus } from "@/lib/mock/types";
+import type { JobStatus } from "@/lib/domain/types";
 import { closeJobAction, reopenJobAction } from "@/lib/jobs/actions";
 import { jobLifecycleDialogCopy, type JobLifecycleKind } from "@/lib/jobs/lifecycle-copy";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -17,33 +17,34 @@ interface MenuAction {
   kind?: JobLifecycleKind;
 }
 
-function buildActionsByStatus(jobId: string): Record<JobStatus, MenuAction[]> {
+/**
+ * Phase 5D: only real actions. "Duplicate" and "Delete draft" were never implemented and are gone; Close
+ * and Reopen are offered only to someone who may change the vacancy (an administrator, its own Recruiter,
+ * or a Recruiter on an unassigned vacancy that is not live). The server and database still decide.
+ */
+function buildActions(jobId: string, status: JobStatus, canEdit: boolean): MenuAction[] {
   const editHref = `/jobs/${jobId}/edit`;
-  return {
-    Open: [
-      { label: "View / Edit", href: editHref },
-      { label: "Duplicate" },
-      { label: "Close job", kind: "close" },
-    ],
-    Draft: [
-      { label: "Edit", href: editHref },
-      { label: "Duplicate" },
-      { label: "Delete draft" },
-    ],
-    Closed: [
-      { label: "View", href: editHref },
-      { label: "Duplicate" },
-      { label: "Reopen job", kind: "reopen" },
-    ],
-  };
+  if (status === "Open") {
+    return canEdit
+      ? [{ label: "View / Edit", href: editHref }, { label: "Close job", kind: "close" }]
+      : [{ label: "View", href: editHref }];
+  }
+  if (status === "Closed") {
+    return canEdit
+      ? [{ label: "View", href: editHref }, { label: "Reopen job", kind: "reopen" }]
+      : [{ label: "View", href: editHref }];
+  }
+  return [{ label: canEdit ? "Edit" : "View", href: editHref }];
 }
 
 export function RowActionMenu({
   status,
   jobId,
+  canEdit,
 }: {
   status: JobStatus;
   jobId: string;
+  canEdit: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [confirmingKind, setConfirmingKind] = useState<JobLifecycleKind | null>(null);
@@ -77,7 +78,7 @@ export function RowActionMenu({
   }, [open]);
 
   async function handleConfirm() {
-    if (!confirmingKind) return;
+    if (!confirmingKind || isSubmitting) return;
     setIsSubmitting(true);
     const result =
       confirmingKind === "close" ? await closeJobAction(jobId) : await reopenJobAction(jobId);
@@ -92,7 +93,7 @@ export function RowActionMenu({
     router.refresh();
   }
 
-  const actions = buildActionsByStatus(jobId)[status];
+  const actions = buildActions(jobId, status, canEdit);
 
   return (
     <div

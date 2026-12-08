@@ -9,13 +9,20 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { EnquiriesToolbar } from "@/components/admin/enquiries/EnquiriesToolbar";
 import { EnquiriesTable } from "@/components/admin/enquiries/EnquiriesTable";
 import type { OptionItem } from "@/lib/enquiries/types";
-import type { Enquiry, EnquiryStatus } from "@/lib/mock/types";
+import type { Enquiry, EnquiryStatus } from "@/lib/domain/types";
+import {
+  defaultOwnerFilter,
+  matchesOwnerFilter,
+  ownerFilterOptions,
+  type OwnerFilterMode,
+} from "@/lib/lists/owner-filter";
+import { isOperationalRole } from "@/lib/permissions/staff";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
 
 type EnquiriesStatusFilter = "All" | EnquiryStatus;
 
 const DEFAULT_STATUS_SELECT = "All statuses";
 const DEFAULT_TYPE = "All types";
-const DEFAULT_OWNER = "All owners";
 
 interface EnquiriesPageClientProps {
   enquiries: Enquiry[];
@@ -31,10 +38,14 @@ export function EnquiriesPageClient({
   enquiries,
   ownerOptions,
 }: EnquiriesPageClientProps) {
+  const { role } = useCurrentUser();
+  // Phase 5D: a Viewer filters by assignment only (their projections never say who owns a record).
+  const ownerMode: OwnerFilterMode = isOperationalRole(role) ? "named" : "assignment";
+  const defaultOwner = defaultOwnerFilter(ownerMode);
   const [statusFilter, setStatusFilter] =
     useState<EnquiriesStatusFilter>("All");
   const [typeFilter, setTypeFilter] = useState(DEFAULT_TYPE);
-  const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
+  const [ownerFilter, setOwnerFilter] = useState(defaultOwner);
   const [search, setSearch] = useState("");
 
   const summaryCounts = {
@@ -79,10 +90,7 @@ export function EnquiriesPageClient({
       return false;
     }
 
-    if (ownerFilter !== DEFAULT_OWNER) {
-      const ownerValue = enquiry.owner ?? "Unassigned";
-      if (ownerValue !== ownerFilter) return false;
-    }
+    if (!matchesOwnerFilter(ownerMode, ownerFilter, enquiry.owner)) return false;
 
     if (search.trim()) {
       const query = search.trim().toLowerCase();
@@ -108,12 +116,12 @@ export function EnquiriesPageClient({
     search.trim() !== "" ||
     statusFilter !== "All" ||
     typeFilter !== DEFAULT_TYPE ||
-    ownerFilter !== DEFAULT_OWNER;
+    ownerFilter !== defaultOwner;
 
   function handleReset() {
     setStatusFilter("All");
     setTypeFilter(DEFAULT_TYPE);
-    setOwnerFilter(DEFAULT_OWNER);
+    setOwnerFilter(defaultOwner);
     setSearch("");
   }
 
@@ -124,7 +132,10 @@ export function EnquiriesPageClient({
           Enquiries
         </h1>
         <p className="text-sm text-fg-muted">
-          Review and manage inbound enquiries across Complex Recruitment.
+          {isOperationalRole(role)
+            ? "Review and manage inbound enquiries across Complex Recruitment."
+            : // Phase 5D: Viewers can only read these lists, so the description says so.
+              "A read-only view of inbound enquiries to Complex Recruitment and their status."}
         </p>
       </div>
 
@@ -146,7 +157,7 @@ export function EnquiriesPageClient({
         resultCount={filteredEnquiries.length}
         hasActiveFilters={hasActiveFilters}
         onReset={handleReset}
-        ownerOptions={ownerOptions}
+        ownerFilterOptions={ownerFilterOptions(ownerMode, ownerOptions)}
       />
 
       {filteredEnquiries.length > 0 ? (

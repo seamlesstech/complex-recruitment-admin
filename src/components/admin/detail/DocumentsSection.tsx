@@ -1,6 +1,6 @@
 import { FileText } from "lucide-react";
 import { DetailCard } from "./DetailCard";
-import type { DocumentRecord } from "@/lib/mock/detail-shared";
+import type { DocumentRecord } from "@/lib/domain/detail";
 import { emptyDocumentsMessage, type DocumentsAccess } from "@/lib/documents/access-state";
 
 const actionClass =

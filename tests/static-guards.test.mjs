@@ -238,7 +238,7 @@ test("candidate and application assignment selectors offer exactly the roles the
     "src/app/(admin)/applications/[id]/page.tsx",
   ]) {
     const src = read(page);
-    assert.match(src, /getAssignableOwnerOptions\(\)/, page);
+    assert.match(src, /getAssignableOwnerOptions\(\)|ownerOptionsFor\(profile\.role\)/, page);
     assert.ok(!/getOwnerOptions\(\)/.test(src), `${page} must not offer Viewers as assignees`);
   }
 });

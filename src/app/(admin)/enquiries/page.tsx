@@ -1,11 +1,13 @@
+import { requireActiveProfile } from "@/lib/auth/profile";
 import { getEnquiries } from "@/lib/enquiries/queries";
-import { getAssignableOwnerOptions } from "@/lib/lookups/queries";
+import { ownerOptionsFor } from "@/lib/lookups/queries";
 import { EnquiriesPageClient } from "@/components/admin/enquiries/EnquiriesPageClient";
 
 export default async function EnquiriesPage() {
+  const profile = await requireActiveProfile();
   const [enquiries, ownerOptions] = await Promise.all([
     getEnquiries(),
-    getAssignableOwnerOptions(),
+    ownerOptionsFor(profile.role),
   ]);
 
   return (

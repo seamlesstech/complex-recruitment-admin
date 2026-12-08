@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { isAdministrator, ownerChoicesFor } from "@/lib/permissions/staff";
 import { AlertCircle, X } from "lucide-react";
 import { FormField } from "@/components/admin/forms/FormField";
 import { TextInput } from "@/components/admin/forms/TextInput";
 import { SelectInput } from "@/components/admin/forms/SelectInput";
 import { createCandidateAction } from "@/lib/candidates/actions";
 import type { OptionItem } from "@/lib/candidates/types";
-import type { CandidateAvailability } from "@/lib/mock/types";
+import type { CandidateAvailability } from "@/lib/domain/types";
 
 const availabilityOptions: CandidateAvailability[] = [
   "Available",
@@ -34,12 +36,18 @@ export function AddCandidateModal({
   onClose: () => void;
 }) {
   const router = useRouter();
+  // Phase 5D: administrators assign anyone; a Recruiter creates candidates for themselves (the default)
+  // or unassigned, which is all the insert policy allows.
+  const currentUser = useCurrentUser();
+  const ownerChoices = ownerChoicesFor({ id: currentUser.id, role: currentUser.role }, ownerOptions);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [location, setLocation] = useState("");
   const [sectorId, setSectorId] = useState("");
-  const [ownerId, setOwnerId] = useState("");
+  const [ownerId, setOwnerId] = useState(() =>
+    isAdministrator(currentUser.role) ? "" : ownerChoices.some((option) => option.id === currentUser.id) ? currentUser.id : "",
+  );
   const [availability, setAvailability] = useState<CandidateAvailability>("Available");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -53,6 +61,7 @@ export function AddCandidateModal({
   }, [onClose]);
 
   async function handleCreate() {
+    if (isSubmitting) return;
     if (!fullName.trim()) {
       setError("Full name is required.");
       return;
@@ -176,9 +185,9 @@ export function AddCandidateModal({
               onChange={(event) => setOwnerId(event.target.value)}
             >
               <option value="">Unassigned</option>
-              {ownerOptions.map((option) => (
+              {ownerChoices.map((option) => (
                 <option key={option.id} value={option.id}>
-                  {option.name}
+                  {option.id === currentUser.id ? `${option.name} (you)` : option.name}
                 </option>
               ))}
             </SelectInput>

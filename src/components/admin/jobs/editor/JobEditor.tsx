@@ -17,10 +17,22 @@ import {
   formatDateDisplay,
   type JobDraft,
   type JobDraftErrors,
-} from "@/lib/mock/job-editor";
-import type { JobStatus } from "@/lib/mock/types";
+} from "@/lib/jobs/draft";
+import type { JobStatus } from "@/lib/domain/types";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { OwnershipField } from "@/components/admin/detail/OwnershipField";
+import { ClaimBanner } from "@/components/admin/detail/ClaimBanner";
+import { useRecordFreshness } from "@/components/admin/detail/useRecordFreshness";
+import { FormField } from "@/components/admin/forms/FormField";
+import { SelectInput } from "@/components/admin/forms/SelectInput";
+import {
+  canPublishVacancy,
+  isAdministrator,
+  ownerChoicesFor,
+  resolveRecordAccess,
+} from "@/lib/permissions/staff";
 
 const feedbackCopy: Record<"publish" | "draft" | "save", string> = {
   publish: "Job published.",
@@ -65,6 +77,7 @@ export function JobEditor({
 }: JobEditorProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { refreshAfterFailure } = useRecordFreshness();
   const [draft, setDraft] = useState<JobDraft>(initialDraft);
   const [employerOptions, setEmployerOptions] = useState(initialEmployerOptions);
   const [showErrors, setShowErrors] = useState(false);
@@ -75,6 +88,26 @@ export function JobEditor({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmingLifecycle, setConfirmingLifecycle] = useState<JobLifecycleKind | null>(null);
   const [isLifecycleSubmitting, setIsLifecycleSubmitting] = useState(false);
+
+  // Phase 5D: what this user may do with the vacancy, from the PERSISTED owner and publication state (the
+  // edit page is keyed on the owner, so initialDraft is what the database holds). The database decides;
+  // this only stops the editor offering what it would refuse.
+  const currentUser = useCurrentUser();
+  const ctx = { id: currentUser.id, role: currentUser.role };
+  const persistedOwnerId = initialDraft.owner || null;
+  const access =
+    mode === "create"
+      ? null
+      : resolveRecordAccess(ctx, "jobs", {
+          ownerId: persistedOwnerId,
+          liveVacancy: status === "Open" && initialDraft.publishOnWebsite,
+        });
+  const canEdit = mode === "create" ? true : access!.canEdit;
+  // Creating: publishing needs the new vacancy to be the creator's (or an administrator). Editing: the
+  // persisted owner decides, because a Recruiter cannot change the owner through Save.
+  const canPublish = canPublishVacancy(ctx, mode === "create" ? draft.owner || null : persistedOwnerId);
+  const createOwnerChoices = ownerChoicesFor(ctx, ownerOptions);
+  const ownerName = ownerOptions.find((option) => option.id === persistedOwnerId)?.name ?? null;
 
   const errors = showErrors ? validateDraft(draft) : {};
   const hasErrors = Object.keys(errors).length > 0;
@@ -95,6 +128,7 @@ export function JobEditor({
   }
 
   async function persist(targetStatus: JobStatus, feedbackKind: "publish" | "draft" | "save") {
+    if (isSubmitting) return;
     setSubmitError(null);
     setIsSubmitting(true);
     const result =
@@ -105,6 +139,8 @@ export function JobEditor({
 
     if (!result.ok) {
       setSubmitError(result.error);
+      // Editing: a refusal usually means ownership or publication changed; re-read the vacancy.
+      if (mode === "edit") refreshAfterFailure();
       return;
     }
 
@@ -129,6 +165,7 @@ export function JobEditor({
 
     if (!result.ok) {
       showToast("error", result.error);
+      refreshAfterFailure();
       return;
     }
     showToast("success", jobLifecycleDialogCopy[confirmingLifecycle].successMessage);
@@ -136,6 +173,7 @@ export function JobEditor({
   }
 
   function handlePrimary() {
+    if (!canEdit || (isDraftStatus && !canPublish)) return;
     const validationErrors = validateDraft(draft);
     setShowErrors(true);
     if (Object.keys(validationErrors).length > 0) {
@@ -146,6 +184,7 @@ export function JobEditor({
   }
 
   function handleSaveDraft() {
+    if (!canEdit) return;
     const validationErrors = validateDraft(draft);
     setShowErrors(true);
     if (Object.keys(validationErrors).length > 0) {
@@ -159,11 +198,46 @@ export function JobEditor({
     router.push("/jobs");
   }
 
-  const headerTitle = mode === "create" ? "Create job" : "Edit job";
+  const headerTitle = mode === "create" ? "Create job" : canEdit ? "Edit job" : "View job";
   const headerDescription =
     mode === "create"
       ? "Create and prepare a vacancy for publication."
-      : "Update vacancy details, ownership and publication settings.";
+      : canEdit
+        ? "Update vacancy details, ownership and publication settings."
+        : access?.canClaim
+          ? "You can read this vacancy now and edit it once it’s assigned to you."
+          : access?.explanation ?? "You can view this vacancy, but not change it.";
+
+  const ownership =
+    mode === "create" ? (
+      <FormField
+        label="Assigned recruiter"
+        htmlFor="job-owner"
+        helper={isAdministrator(ctx.role) ? undefined : "You can create a vacancy for yourself or leave it unassigned."}
+      >
+        <SelectInput id="job-owner" value={draft.owner} onChange={(event) => handleChange("owner", event.target.value)}>
+          <option value="">Unassigned</option>
+          {createOwnerChoices.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.id === currentUser.id ? `${option.name} (you)` : option.name}
+            </option>
+          ))}
+        </SelectInput>
+      </FormField>
+    ) : (
+      <OwnershipField
+        module="jobs"
+        recordId={jobId!}
+        access={access!}
+        ownerId={persistedOwnerId}
+        ownerName={ownerName}
+        label="Assigned recruiter"
+        selectId="job-owner"
+        draftOwnerId={draft.owner}
+        onDraftOwnerChange={(owner) => handleChange("owner", owner)}
+        ownerOptions={ownerOptions}
+      />
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -183,6 +257,8 @@ export function JobEditor({
         </div>
       </div>
 
+      {access && jobId ? <ClaimBanner module="jobs" recordId={jobId} access={access} /> : null}
+
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           {(showErrors && hasErrors) || submitError ? (
@@ -195,6 +271,9 @@ export function JobEditor({
             </div>
           ) : null}
 
+          {/* Phase 5D: read-only for anyone who may not change this vacancy; nothing in it can submit. */}
+          <fieldset disabled={!canEdit || isSubmitting} className="flex min-w-0 flex-col gap-6">
+            <legend className="sr-only">Vacancy details</legend>
           <JobDetailsSection
             draft={draft}
             errors={errors}
@@ -223,6 +302,7 @@ export function JobEditor({
             errors={errors}
             onChange={handleChange}
           />
+          </fieldset>
         </div>
 
         <JobEditorSidebar
@@ -230,14 +310,15 @@ export function JobEditor({
           status={status}
           applicationsCount={applicationsCount}
           createdBy={createdBy}
-          owner={draft.owner}
-          onOwnerChange={(owner) => handleChange("owner", owner)}
-          ownerOptions={ownerOptions}
+          ownership={ownership}
+          canEdit={canEdit}
+          canPublish={canPublish}
           publishOnWebsite={draft.publishOnWebsite}
           onPublishToggle={(value) => handleChange("publishOnWebsite", value)}
           closingDate={formatDateDisplay(draft.closingDate)}
           feedback={feedback}
           primaryLabel={primaryLabel}
+          showPrimary={!isDraftStatus || canPublish}
           onPrimary={handlePrimary}
           showSaveDraft={isDraftStatus}
           onSaveDraft={handleSaveDraft}

@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActiveProfile } from "@/lib/auth/profile";
-import type { JobDraft } from "@/lib/mock/job-editor";
-import type { JobStatus } from "@/lib/mock/types";
+import { canCreateRecord, isAdministrator } from "@/lib/permissions/staff";
+import { NOT_PERMITTED_MESSAGE } from "@/lib/team/assignment-errors";
+import type { JobDraft } from "@/lib/jobs/draft";
+import type { JobStatus } from "@/lib/domain/types";
 import { closeJob, createEmployer, createJob, reopenJob, updateJob } from "./queries";
 import type { CreateEmployerResult, JobEditorResult, JobLifecycleResult } from "./types";
 
@@ -21,6 +23,12 @@ export async function createJobAction(
   status: JobStatus,
 ): Promise<JobEditorResult> {
   const profile = await requireActiveProfile();
+  if (!canCreateRecord(profile.role)) return { ok: false, error: NOT_PERMITTED_MESSAGE };
+  // Phase 5D: a Recruiter creates vacancies for themselves or unassigned (the jobs insert policy enforces
+  // this too); refuse early with a clear message rather than relying on the database error alone.
+  if (!isAdministrator(profile.role) && draft.owner && draft.owner !== profile.id) {
+    return { ok: false, error: "You can assign a new vacancy only to yourself or leave it unassigned." };
+  }
   const result = await createJob(draft, status, profile.id);
   if (result.ok) {
     revalidatePath("/jobs");
@@ -33,8 +41,8 @@ export async function updateJobAction(
   draft: JobDraft,
   status: JobStatus,
 ): Promise<JobEditorResult> {
-  await requireActiveProfile();
-  const result = await updateJob(id, draft, status);
+  const profile = await requireActiveProfile();
+  const result = await updateJob(id, draft, status, isAdministrator(profile.role));
   if (result.ok) {
     revalidatePath("/jobs");
     revalidatePath(`/jobs/${id}/edit`);

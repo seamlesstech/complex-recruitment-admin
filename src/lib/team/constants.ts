@@ -1,4 +1,4 @@
-import type { TeamMemberStatus, TeamRole } from "@/lib/mock/types";
+import type { TeamMemberStatus, TeamRole } from "@/lib/domain/types";
 
 export const teamRoleFilterOptions = [
   "All roles",

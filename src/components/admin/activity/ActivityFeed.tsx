@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActorAvatar } from "./ActorAvatar";
-import { entityHref, entityTypeLabels, type ActivityGroup } from "@/lib/mock/activity";
-import type { ActivityEvent } from "@/lib/mock/types";
+import { entityHref, entityTypeLabels, type ActivityGroup } from "@/lib/activity/presentation";
+import type { ActivityEvent } from "@/lib/domain/types";
 
 function ActivityListItem({ event }: { event: ActivityEvent }) {
   return (

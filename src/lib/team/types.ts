@@ -1,4 +1,4 @@
-import type { TeamMember } from "@/lib/mock/types";
+import type { TeamMember } from "@/lib/domain/types";
 
 /** A team member's count of still-open, non-archived records they own. */
 export interface TeamWorkload {

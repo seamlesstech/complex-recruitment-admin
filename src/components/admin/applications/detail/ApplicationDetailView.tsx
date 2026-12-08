@@ -16,8 +16,13 @@ import {
   updateApplicationDetailAction,
 } from "@/lib/applications/actions";
 import type { ApplicationDetailData, OptionItem } from "@/lib/applications/types";
-import type { ApplicationStatus } from "@/lib/mock/types";
+import type { ApplicationStatus } from "@/lib/domain/types";
 import { useToast } from "@/components/ui/Toast";
+import { OwnershipField } from "@/components/admin/detail/OwnershipField";
+import { ClaimBanner } from "@/components/admin/detail/ClaimBanner";
+import { useRecordFreshness } from "@/components/admin/detail/useRecordFreshness";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { resolveRecordAccess } from "@/lib/permissions/staff";
 
 export function ApplicationDetailView({
   detail,
@@ -28,6 +33,12 @@ export function ApplicationDetailView({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { refreshAfterFailure } = useRecordFreshness();
+  const currentUser = useCurrentUser();
+  const access = resolveRecordAccess(currentUser, "applications", {
+    ownerId: detail.ownerId,
+    candidateOwnerId: detail.candidateOwnerId,
+  });
   const { application, candidate, vacancy, documents, documentsAccess, notes, activity } = detail;
 
   const [status, setStatus] = useState<ApplicationStatus>(application.status);
@@ -61,6 +72,7 @@ export function ApplicationDetailView({
     if (!result.ok) {
       setSaveError(result.error);
       showToast("error", result.error);
+      refreshAfterFailure();
       return;
     }
     setShowSaveFeedback(true);
@@ -69,7 +81,10 @@ export function ApplicationDetailView({
   }
 
   async function handleAddNote(text: string) {
-    return addApplicationNoteAction(application.id, text);
+    const result = await addApplicationNoteAction(application.id, text);
+    // A refused note usually means access changed: re-read so restricted notes are not left on screen.
+    if (!result.ok) refreshAfterFailure();
+    return result;
   }
 
   return (
@@ -100,6 +115,8 @@ export function ApplicationDetailView({
         </div>
       </div>
 
+      <ClaimBanner module="applications" recordId={application.id} access={access} />
+
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <CandidateSection candidate={candidate} />
@@ -114,6 +131,8 @@ export function ApplicationDetailView({
             entityId={application.id}
             initialNotes={notes}
             onAddNote={handleAddNote}
+            visibility={access.notes}
+            canAddNote={access.canAddNote}
           />
           <ActivitySection activity={activity} />
         </div>
@@ -121,9 +140,21 @@ export function ApplicationDetailView({
         <ApplicationDetailSidebar
           status={status}
           onStatusChange={handleStatusChange}
-          ownerId={ownerId}
-          onOwnerChange={handleOwnerChange}
-          ownerOptions={ownerOptions}
+          ownership={
+            <OwnershipField
+              module="applications"
+              recordId={application.id}
+              access={access}
+              ownerId={detail.ownerId}
+              ownerName={application.owner}
+              label="Assigned recruiter"
+              selectId="application-owner"
+              draftOwnerId={ownerId}
+              onDraftOwnerChange={handleOwnerChange}
+              ownerOptions={ownerOptions}
+            />
+          }
+          canEdit={access.canEdit}
           applicationReference={application.reference}
           appliedAt={application.appliedAt}
           source={detail.source}

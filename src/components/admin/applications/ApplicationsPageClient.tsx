@@ -9,12 +9,19 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { ApplicationsToolbar } from "@/components/admin/applications/ApplicationsToolbar";
 import { ApplicationsTable } from "@/components/admin/applications/ApplicationsTable";
 import type { ApplicationJobOption, OptionItem } from "@/lib/applications/types";
-import type { ApplicationStatus, CandidateApplication } from "@/lib/mock/types";
+import type { ApplicationStatus, CandidateApplication } from "@/lib/domain/types";
+import {
+  defaultOwnerFilter,
+  matchesOwnerFilter,
+  ownerFilterOptions,
+  type OwnerFilterMode,
+} from "@/lib/lists/owner-filter";
+import { isOperationalRole } from "@/lib/permissions/staff";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
 
 type ApplicationsStatusFilter = "All" | ApplicationStatus;
 
 const DEFAULT_STATUS_SELECT = "All statuses";
-const DEFAULT_OWNER = "All owners";
 const DEFAULT_JOB = "All jobs";
 
 interface ApplicationsPageClientProps {
@@ -31,9 +38,13 @@ export function ApplicationsPageClient({
   applications,
   ownerOptions,
 }: ApplicationsPageClientProps) {
+  const { role } = useCurrentUser();
+  // Phase 5D: a Viewer filters by assignment only (their projections never say who owns a record).
+  const ownerMode: OwnerFilterMode = isOperationalRole(role) ? "named" : "assignment";
+  const defaultOwner = defaultOwnerFilter(ownerMode);
   const [statusFilter, setStatusFilter] =
     useState<ApplicationsStatusFilter>("All");
-  const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
+  const [ownerFilter, setOwnerFilter] = useState(defaultOwner);
   const [jobFilter, setJobFilter] = useState(DEFAULT_JOB);
   const [search, setSearch] = useState("");
 
@@ -95,10 +106,7 @@ export function ApplicationsPageClient({
       return false;
     }
 
-    if (ownerFilter !== DEFAULT_OWNER) {
-      const ownerValue = application.owner ?? "Unassigned";
-      if (ownerValue !== ownerFilter) return false;
-    }
+    if (!matchesOwnerFilter(ownerMode, ownerFilter, application.owner)) return false;
 
     if (jobFilter !== DEFAULT_JOB && application.jobId !== jobFilter) {
       return false;
@@ -127,12 +135,12 @@ export function ApplicationsPageClient({
   const hasActiveFilters =
     search.trim() !== "" ||
     statusFilter !== "All" ||
-    ownerFilter !== DEFAULT_OWNER ||
+    ownerFilter !== defaultOwner ||
     jobFilter !== DEFAULT_JOB;
 
   function handleReset() {
     setStatusFilter("All");
-    setOwnerFilter(DEFAULT_OWNER);
+    setOwnerFilter(defaultOwner);
     setJobFilter(DEFAULT_JOB);
     setSearch("");
   }
@@ -144,7 +152,10 @@ export function ApplicationsPageClient({
           Applications
         </h1>
         <p className="text-sm text-fg-muted">
-          Review and progress candidate applications across active vacancies.
+          {isOperationalRole(role)
+            ? "Review and progress candidate applications across active vacancies."
+            : // Phase 5D: Viewers can only read these lists, so the description says so.
+              "A read-only view of candidate applications and how far each one has progressed."}
         </p>
       </div>
 
@@ -163,7 +174,7 @@ export function ApplicationsPageClient({
         onOwnerChange={setOwnerFilter}
         jobValue={jobFilter}
         onJobChange={setJobFilter}
-        ownerOptions={ownerOptions}
+        ownerFilterOptions={ownerFilterOptions(ownerMode, ownerOptions)}
         jobOptions={jobOptions}
         resultCount={filteredApplications.length}
         hasActiveFilters={hasActiveFilters}

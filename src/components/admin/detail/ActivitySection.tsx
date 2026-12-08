@@ -1,11 +1,15 @@
 import { DetailCard } from "./DetailCard";
-import type { ActivityItem } from "@/lib/mock/detail-shared";
+import type { ActivityItem } from "@/lib/domain/detail";
 
+/**
+ * Phase 5D: the entries are derived from the record's own dates and the notes this user may read; a full
+ * change history is not recorded yet (Phase 5F), and the card says so rather than implying completeness.
+ */
 export function ActivitySection({ activity }: { activity: ActivityItem[] }) {
   return (
     <DetailCard title="Activity">
       {activity.length === 0 ? (
-        <p className="text-sm text-fg-muted">No activity recorded yet.</p>
+        <p className="text-sm text-fg-muted">Nothing to show yet.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-surface-secondary">
           {activity.map((event) => (
@@ -25,6 +29,9 @@ export function ActivitySection({ activity }: { activity: ActivityItem[] }) {
           ))}
         </ul>
       )}
+      <p className="mt-3 border-t border-surface-secondary pt-3 text-xs text-fg-muted">
+        A full change history isn’t recorded yet.
+      </p>
     </DetailCard>
   );
 }

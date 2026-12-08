@@ -1,7 +1,7 @@
 import { DetailCard } from "@/components/admin/detail/DetailCard";
 import { DetailField } from "@/components/admin/detail/DetailField";
 import type { ApplicationVacancy } from "@/lib/applications/types";
-import type { CandidateApplication } from "@/lib/mock/types";
+import type { CandidateApplication } from "@/lib/domain/types";
 
 export function ApplicationSection({
   application,

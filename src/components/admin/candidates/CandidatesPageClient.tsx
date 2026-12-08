@@ -11,12 +11,19 @@ import { CandidatesToolbar } from "@/components/admin/candidates/CandidatesToolb
 import { CandidatesTable } from "@/components/admin/candidates/CandidatesTable";
 import { AddCandidateModal } from "@/components/admin/candidates/AddCandidateModal";
 import type { OptionItem } from "@/lib/candidates/types";
-import type { Candidate, CandidateAvailability } from "@/lib/mock/types";
+import { useCurrentUser } from "@/components/admin/CurrentUserProvider";
+import { canCreateRecord, isOperationalRole } from "@/lib/permissions/staff";
+import type { Candidate, CandidateAvailability } from "@/lib/domain/types";
+import {
+  defaultOwnerFilter,
+  matchesOwnerFilter,
+  ownerFilterOptions,
+  type OwnerFilterMode,
+} from "@/lib/lists/owner-filter";
 
 type CandidatesAvailabilityFilter = "All" | CandidateAvailability;
 
 const DEFAULT_AVAILABILITY_SELECT = "All availability";
-const DEFAULT_OWNER = "All owners";
 const DEFAULT_SECTOR = "All sectors";
 
 interface CandidatesPageClientProps {
@@ -36,12 +43,17 @@ export function CandidatesPageClient({
   sectorOptions,
   ownerOptions,
 }: CandidatesPageClientProps) {
+  const { role } = useCurrentUser();
+  // Phase 5D: a Viewer filters by assignment only (their projections never say who owns a record).
+  const ownerMode: OwnerFilterMode = isOperationalRole(role) ? "named" : "assignment";
+  const defaultOwner = defaultOwnerFilter(ownerMode);
   const [availabilityFilter, setAvailabilityFilter] =
     useState<CandidatesAvailabilityFilter>("All");
-  const [ownerFilter, setOwnerFilter] = useState(DEFAULT_OWNER);
+  const [ownerFilter, setOwnerFilter] = useState(defaultOwner);
   const [sectorFilter, setSectorFilter] = useState(DEFAULT_SECTOR);
   const [search, setSearch] = useState("");
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const canCreate = canCreateRecord(role);
 
   const summaryCounts = {
     all: candidates.length,
@@ -67,10 +79,7 @@ export function CandidatesPageClient({
       return false;
     }
 
-    if (ownerFilter !== DEFAULT_OWNER) {
-      const ownerValue = candidate.owner ?? "Unassigned";
-      if (ownerValue !== ownerFilter) return false;
-    }
+    if (!matchesOwnerFilter(ownerMode, ownerFilter, candidate.owner)) return false;
 
     if (sectorFilter !== DEFAULT_SECTOR && candidate.sector !== sectorFilter) {
       return false;
@@ -101,12 +110,12 @@ export function CandidatesPageClient({
   const hasActiveFilters =
     search.trim() !== "" ||
     availabilityFilter !== "All" ||
-    ownerFilter !== DEFAULT_OWNER ||
+    ownerFilter !== defaultOwner ||
     sectorFilter !== DEFAULT_SECTOR;
 
   function handleReset() {
     setAvailabilityFilter("All");
-    setOwnerFilter(DEFAULT_OWNER);
+    setOwnerFilter(defaultOwner);
     setSectorFilter(DEFAULT_SECTOR);
     setSearch("");
   }
@@ -119,9 +128,13 @@ export function CandidatesPageClient({
             Candidates
           </h1>
           <p className="text-sm text-fg-muted">
-            Manage registered candidates, availability and recruiter ownership.
+            {isOperationalRole(role)
+              ? "Manage registered candidates, availability and recruiter ownership."
+              : // Phase 5D: Viewers can only read these lists, so the description says so.
+                "A read-only view of registered candidates, their availability and whether each one is assigned."}
           </p>
         </div>
+        {canCreate ? (
         <button
           type="button"
           onClick={() => setAddModalOpen(true)}
@@ -130,6 +143,7 @@ export function CandidatesPageClient({
           <Plus size={16} strokeWidth={2.25} />
           Add candidate
         </button>
+        ) : null}
       </div>
 
       <SummaryFilters
@@ -151,7 +165,7 @@ export function CandidatesPageClient({
         hasActiveFilters={hasActiveFilters}
         onReset={handleReset}
         sectorOptions={sectorOptions}
-        ownerOptions={ownerOptions}
+        ownerFilterOptions={ownerFilterOptions(ownerMode, ownerOptions)}
       />
 
       {filteredCandidates.length > 0 ? (
@@ -164,7 +178,7 @@ export function CandidatesPageClient({
         />
       )}
 
-      {addModalOpen ? (
+      {addModalOpen && canCreate ? (
         <AddCandidateModal
           sectorOptions={sectorOptions}
           ownerOptions={ownerOptions}

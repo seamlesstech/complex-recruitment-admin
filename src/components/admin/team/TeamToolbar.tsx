@@ -15,6 +15,8 @@ interface TeamToolbarProps {
   resultCount: number;
   hasActiveFilters: boolean;
   onReset: () => void;
+  /** Phase 5D: false for a Recruiter, whose directory lists Active colleagues only. */
+  showStatusFilter?: boolean;
 }
 
 export function TeamToolbar({
@@ -27,6 +29,7 @@ export function TeamToolbar({
   resultCount,
   hasActiveFilters,
   onReset,
+  showStatusFilter = true,
 }: TeamToolbarProps) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -53,13 +56,15 @@ export function TeamToolbar({
         ))}
       </FilterSelect>
 
-      <FilterSelect value={statusValue} onChange={onStatusChange} label="Status">
-        {teamStatusFilterOptions.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </FilterSelect>
+      {showStatusFilter ? (
+        <FilterSelect value={statusValue} onChange={onStatusChange} label="Status">
+          {teamStatusFilterOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </FilterSelect>
+      ) : null}
 
       <div className="ml-auto flex items-center gap-3">
         <span className="text-sm text-fg-muted">

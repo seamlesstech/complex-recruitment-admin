@@ -59,7 +59,10 @@ test("every owner selector offers only eligible assignees: no unrestricted 'all 
     "src/app/(admin)/enquiries/page.tsx", "src/app/(admin)/enquiries/[id]/page.tsx",
     "src/app/(admin)/staff-requests/page.tsx", "src/app/(admin)/staff-requests/[id]/page.tsx",
     "src/app/(admin)/candidates/page.tsx", "src/app/(admin)/applications/page.tsx",
-  ]) assert.match(read(page), /getAssignableOwnerOptions\(\)/, page);
+  ]) assert.match(read(page), /getAssignableOwnerOptions\(\)|ownerOptionsFor\(profile\.role\)/, page);
+  // Phase 5D: list pages go through ownerOptionsFor, which is the same eligible-assignee lookup for staff
+  // and nothing at all for a Viewer.
+  assert.match(lookups, /isOperationalRole\(role\) \? getAssignableOwnerOptions\(\) : \[\]/);
 });
 
 test("emailFromClaims: present, absent, malformed and padded claims (display only)", () => {
@@ -162,13 +165,14 @@ test("Viewer detail and editor pages are restricted before any record query runs
     ["jobs/new/page.tsx", /getEmployerOptions\(\)/],
   ]) {
     const src = read(`src/app/(admin)/${page}`);
-    const gate = src.indexOf("isViewerSession()");
+    // Phase 5D: the vacancy creator is gated by the shared canCreateRecord() (Viewer and unknown roles refused).
+    const gate = page === "jobs/new/page.tsx" ? src.search(/if \(!canCreateRecord\(creator\.role\)\)/) : src.indexOf("isViewerSession()");
     const q = src.search(query);
     assert.ok(gate > 0 && q > 0 && gate < q, `${page} gates the Viewer before its queries`);
     assert.match(src, /<RestrictedDetail/);
   }
-  assert.match(read("src/app/(admin)/jobs/page.tsx"), /canCreate=\{!viewer\}/);
-  assert.match(read("src/app/(admin)/page.tsx"), /profile\.role !== "viewer" && \(/);
+  assert.match(read("src/app/(admin)/jobs/page.tsx"), /canCreate=\{canCreateRecord\(profile\.role\)\}/);
+  assert.match(read("src/components/admin/dashboard/DashboardView.tsx"), /\{canCreateRecord\(role\) \? \(/);
 });
 
 test("the migration, the owner selectors and the Viewer views agree on the eligible roles and the view names", () => {

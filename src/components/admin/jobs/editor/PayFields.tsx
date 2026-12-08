@@ -5,7 +5,7 @@ import {
   formatPayPreview,
   payTypeOptions,
   type JobDraftSectionProps,
-} from "@/lib/mock/job-editor";
+} from "@/lib/jobs/draft";
 
 export function PayFields({ draft, onChange }: JobDraftSectionProps) {
   const showRange = draft.payType !== "Negotiable";
