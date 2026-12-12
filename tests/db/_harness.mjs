@@ -10,7 +10,9 @@ export const PORT = process.env.DB_TEST_PORT ?? "54329";
 // The Phase 5C suites run on the 5C database by default; the Phase 5B suites on the 5B one. DB_TEST_DB overrides
 // both (e.g. to run the 5B suites on cx_5c, or the 5C suites on cx_5c_pre to see that they detect the change).
 const SUITE_5C = /(staff-security|role-ownership|viewer-privacy|ui-contract)\.test\.mjs$/.test(process.argv[1] ?? "");
-export const DB = process.env.DB_TEST_DB ?? (SUITE_5C ? "cx_5c" : "cx_5bfx");
+// The training-enquiry amendment runs on cx_5c_t (production-equivalent database + the two training migrations).
+const SUITE_TRAINING = /training-enquiries\.test\.mjs$/.test(process.argv[1] ?? "");
+export const DB = process.env.DB_TEST_DB ?? (SUITE_TRAINING ? "cx_5c_t" : SUITE_5C ? "cx_5c" : "cx_5bfx");
 export const enabled = process.env.DB_TEST === "1";
 if (enabled && !["127.0.0.1", "localhost", "::1"].includes(HOST)) {
   throw new Error(`Refusing to run database tests against non-local host ${HOST}`);

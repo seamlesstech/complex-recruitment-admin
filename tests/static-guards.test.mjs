@@ -141,8 +141,9 @@ const docAccess = migrations.find((f) => f.includes("candidate_document_access_c
 test("5B migration exists, sorts after the 5A migration and is transaction-safe and self-verifying", () => {
   assert.ok(docAccess, "document access migration present");
   assert.ok(docAccess > containment, "must apply after the 5A containment migration");
-  // Phase 5C added a later migration; 5B must still be the newest one that came before it.
-  const before5c = migrations.filter((f) => !f.includes("staff_security_ownership_and_viewer_privacy"));
+  // Phase 5C (and later migrations) came after; 5B must still be the newest one that came before 5C.
+  const phase5c = migrations.find((f) => f.includes("staff_security_ownership_and_viewer_privacy"));
+  const before5c = migrations.filter((f) => !phase5c || f < phase5c);
   assert.equal(before5c[before5c.length - 1], docAccess, "must be the newest migration before Phase 5C");
   const code = read(`supabase/migrations/${docAccess}`).replace(/--[^\n]*/g, "");
   const outsideVerify = code.replace(/\$verify\$[\s\S]*?\$verify\$/, "");

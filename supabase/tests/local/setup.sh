@@ -16,6 +16,10 @@ OUT="${OUT:-$HERE/.out}"
 PHASE_5A="20261202100000_database_security_containment.sql"
 PHASE_5B="20261202130000_candidate_document_access_control.sql"
 PHASE_5C="20261203120000_staff_security_ownership_and_viewer_privacy.sql"
+# Training enquiry amendment (General Training category + structured details). Kept out of every base database so the
+# earlier phases keep their exact meaning; applied explicitly to the cx_*_t databases at the end.
+TRAIN_1="20261212120000_enquiry_type_general_training.sql"
+TRAIN_2="20261212120100_enquiry_training_details.sql"
 mkdir -p "$OUT"
 
 case "$PGHOST" in 127.0.0.1|localhost|::1) ;; *) echo "Refusing to run against non-local host: $PGHOST" >&2; exit 2;; esac
@@ -32,6 +36,8 @@ for f in $(ls "$MIGRATIONS"/*.sql | sort); do
   base="$(basename "$f")"
   [ "$base" = "$PHASE_5A" ] && continue
   [ "$base" = "$PHASE_5B" ] && continue
+  [ "$base" = "$TRAIN_1" ] && continue
+  [ "$base" = "$TRAIN_2" ] && continue
   [ "$base" = "$PHASE_5C" ] && continue
   asrole -d cx_before -1 -f "$f" >/dev/null || { echo "migration failed: $base" >&2; exit 1; }
 done
@@ -78,4 +84,12 @@ admin -d postgres -c "create database cx_5c template cx_5c_pre owner postgres"
 asrole -d cx_5c -1 -f "$MIGRATIONS/$PHASE_5C" >/dev/null
 admin -d cx_5c -f "$HERE/matrix.sql"   > "$OUT/matrix_5c.tsv"
 admin -d cx_5c -f "$HERE/snapshot.sql" > "$OUT/snapshot_5c.txt"
-echo "built cx_before, cx_after, cx_5b, cx_5bfx_pre, cx_5bfx, cx_5c_base, cx_5c_pre and cx_5c; artifacts in $OUT"
+
+# ---- Training enquiry amendment -------------------------------------------------------------
+#   cx_5c_t   clone of cx_5c (the production database as it is today) + the two training migrations,
+#             each in its own transaction as the CLI would (the enum value must commit before it is used)
+admin -d postgres -c "drop database if exists cx_5c_t"
+admin -d postgres -c "create database cx_5c_t template cx_5c owner postgres"
+asrole -d cx_5c_t -1 -f "$MIGRATIONS/$TRAIN_1" >/dev/null
+asrole -d cx_5c_t -1 -f "$MIGRATIONS/$TRAIN_2" >/dev/null
+echo "built cx_before, cx_after, cx_5b, cx_5bfx_pre, cx_5bfx, cx_5c_base, cx_5c_pre, cx_5c and cx_5c_t; artifacts in $OUT"

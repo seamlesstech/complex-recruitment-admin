@@ -1,4 +1,5 @@
 import type { ActivityItem, NoteRecord } from "@/lib/domain/detail";
+import type { TrainingDetails } from "./training-details";
 import type {
   CandidateAvailability,
   Enquiry,
@@ -42,6 +43,8 @@ export interface EnquiryDetailData {
   /** Raw owner profile id (null = Unassigned) for the editable rail. */
   ownerId: string | null;
   relatedRecord: EnquiryRelatedRecord;
+  /** Structured answers of a CPC / General Training enquiry; null for every other enquiry and for historical ones. */
+  training: TrainingDetails | null;
   notes: NoteRecord[];
   activity: ActivityItem[];
 }

@@ -10,6 +10,7 @@ import { availabilityFromDb } from "@/lib/candidates/enums";
 import { staffRequestStatusFromDb } from "@/lib/staff-requests/enums";
 import { formatDateTime, UUID_PATTERN } from "@/lib/format";
 import { enquiryStatusFromDb, enquiryStatusToDb, enquiryTypeFromDb } from "./enums";
+import { parseTrainingDetails } from "./training-details";
 import type {
   AddEnquiryNoteResult,
   EnquiryDetailData,
@@ -233,6 +234,20 @@ async function getEnquiryActivity(enquiryId: string): Promise<ActivityItem[]> {
   });
 }
 
+type DetailRowShape = ListRowShape & {
+  owner_id: string | null;
+  details?: unknown;
+  converted_candidate: { id: string; reference: string; full_name: string; availability: Database["public"]["Enums"]["candidate_availability"] } | null;
+  converted_staff_request: {
+    id: string;
+    reference: string;
+    requirement_title: string;
+    quantity_required: number;
+    status: Database["public"]["Enums"]["staff_request_status"];
+    employer: { name: string } | null;
+  } | null;
+};
+
 /**
  * Returns null when the id isn't a UUID (e.g. an old mock `enq-…` link from
  * the still-mock Activity/Notifications feeds), the row doesn't exist, is
@@ -243,11 +258,12 @@ export async function getEnquiryForDetail(id: string): Promise<EnquiryDetailData
 
   const supabase = await createClient();
 
-  const { data: row, error } = await supabase
-    .from("enquiries")
-    .select(`
+  // `details` (structured training answers) exists only once migration 20261212120100 is applied. Admin is deployed
+  // after that migration, but if the order were ever wrong the page must still open, so a missing column
+  // (undefined_column, 42703) falls back to the same query without it.
+  const detailSelect = (withDetails: boolean) => `
       id, reference, contact_name, company_free_text, email, phone, type, subject,
-      message, source, status, received_at, read_at, owner_id,
+      message, source, status, received_at, read_at, owner_id${withDetails ? ", details" : ""},
       employer:employers!employer_id(name),
       owner:profiles!owner_id(display_name),
       converted_candidate:candidates!converted_candidate_id(id, reference, full_name, availability),
@@ -255,10 +271,15 @@ export async function getEnquiryForDetail(id: string): Promise<EnquiryDetailData
         id, reference, requirement_title, quantity_required, status,
         employer:employers!employer_id(name)
       )
-    `)
-    .eq("id", id)
-    .is("archived_at", null)
-    .maybeSingle();
+    `;
+  const run = (withDetails: boolean) =>
+    supabase.from("enquiries").select(detailSelect(withDetails)).eq("id", id).is("archived_at", null).maybeSingle();
+
+  let result = await run(true);
+  if (result.error?.code === "42703") result = await run(false);
+  const { data: rawRow, error } = result;
+  // The select text is built at run time, so PostgREST's typed parser cannot infer the row: narrow it once, here.
+  const row = rawRow as unknown as DetailRowShape | null;
 
   if (error) {
     console.error("getEnquiryForDetail failed:", error);
@@ -305,6 +326,7 @@ export async function getEnquiryForDetail(id: string): Promise<EnquiryDetailData
     enquiry: mapRowToEnquiry(row),
     ownerId: row.owner_id,
     relatedRecord,
+    training: parseTrainingDetails(row.details ?? null),
     notes,
     activity,
   };

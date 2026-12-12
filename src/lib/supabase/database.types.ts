@@ -659,6 +659,7 @@ export type Database = {
           converted_candidate_id: string | null
           converted_staff_request_id: string | null
           created_at: string
+          details: Json | null
           email: string | null
           employer_id: string | null
           id: string
@@ -681,6 +682,7 @@ export type Database = {
           converted_candidate_id?: string | null
           converted_staff_request_id?: string | null
           created_at?: string
+          details?: Json | null
           email?: string | null
           employer_id?: string | null
           id?: string
@@ -703,6 +705,7 @@ export type Database = {
           converted_candidate_id?: string | null
           converted_staff_request_id?: string | null
           created_at?: string
+          details?: Json | null
           email?: string | null
           employer_id?: string | null
           id?: string
@@ -1642,6 +1645,7 @@ export type Database = {
         | "general"
         | "partnership"
         | "cpc_training"
+        | "general_training"
       job_status: "draft" | "open" | "closed"
       pay_type: "hourly" | "daily" | "annual_salary" | "negotiable"
       profile_role: "super_admin" | "admin_manager" | "recruiter" | "viewer"
@@ -1816,6 +1820,7 @@ export const Constants = {
         "general",
         "partnership",
         "cpc_training",
+        "general_training",
       ],
       job_status: ["draft", "open", "closed"],
       pay_type: ["hourly", "daily", "annual_salary", "negotiable"],

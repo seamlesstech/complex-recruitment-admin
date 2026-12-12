@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { ContactSection } from "./ContactSection";
 import { EnquirySection } from "./EnquirySection";
+import { TrainingDetailsSection } from "./TrainingDetailsSection";
 import { RelatedRecordSection } from "./RelatedRecordSection";
 import { NotesSection } from "@/components/admin/detail/NotesSection";
 import { ActivitySection } from "@/components/admin/detail/ActivitySection";
@@ -46,7 +47,7 @@ export function EnquiryDetailView({
   const { refreshAfterFailure } = useRecordFreshness();
   const currentUser = useCurrentUser();
   const access = resolveRecordAccess(currentUser, "enquiries", { ownerId: detail.ownerId });
-  const { enquiry, relatedRecord, notes, activity } = detail;
+  const { enquiry, relatedRecord, training, notes, activity } = detail;
   const isConverted = enquiry.status === "Converted";
 
   const [status, setStatus] = useState<EnquiryStatus>(enquiry.status);
@@ -130,7 +131,8 @@ export function EnquiryDetailView({
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-6">
           <ContactSection enquiry={enquiry} />
-          <EnquirySection enquiry={enquiry} />
+          <EnquirySection enquiry={enquiry} hideMessage={training !== null} />
+          <TrainingDetailsSection type={enquiry.type} training={training} />
           <RelatedRecordSection relatedRecord={relatedRecord} />
           <NotesSection
             entityId={enquiry.id}

@@ -1,0 +1,18 @@
+-- General Training becomes its own Enquiry type, shown as "General Training" in Admin.
+--
+--   enquiry_type: employer, candidate, general, partnership, cpc_training, general_training (new)
+--
+-- Additive only: appended after the existing values, which are not renamed, removed or reordered, and no
+-- enquiries row is modified. Existing CPC Training enquiries keep cpc_training; historic CPC enquiries that
+-- were stored as `general` stay `general` (they are not reclassified).
+--
+-- Why this is its own file: PostgreSQL does not allow a newly added enum value to be USED in the same
+-- transaction that adds it. The next migration (20261212120100) refers to 'general_training' in a CHECK
+-- constraint, so it must run after this one has committed.
+--
+-- Independence: this file depends on nothing except the enquiry_type enum (20260922120214). It can be applied
+-- to the production database as it is today (through Phase 5C) or after Phase 5E/5F (M1 to M4), in either order.
+-- Deploy order for the coordinated release: docs/security/training-enquiry-amendment.md.
+--
+-- Postgres cannot drop an enum value, so a rollback means leaving the value unused.
+alter type enquiry_type add value if not exists 'general_training';

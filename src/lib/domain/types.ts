@@ -205,7 +205,8 @@ export type EnquiryType =
   | "Candidate"
   | "General"
   | "Partnership"
-  | "CPC Training";
+  | "CPC Training"
+  | "General Training";
 
 export type EnquiryStatus =
   | "New"
